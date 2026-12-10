@@ -232,3 +232,17 @@ def test_outlook_asks_the_calendar_for_the_local_day(monkeypatch):
     C.outlook_snapshot("rt", "cid", None)
     cal = [u for u in seen if "calendarView" in u][0]
     assert "startDateTime=2026-01-01T23%3A00%3A00Z" in cal and "endDateTime=2026-01-03T23%3A00%3A00Z" in cal
+
+
+def test_an_app_installed_under_another_name_gets_its_own_data_folder(tmp_path, monkeypatch):
+    p = load("alba_apppaths_inst", "backend/apppaths.py")
+    apps = tmp_path / "apps"
+    (apps / "alba-probe").mkdir(parents=True)
+    monkeypatch.setattr(p, "CREW_APPS", str(apps))
+    monkeypatch.delenv("ALBA_DATA_DIR", raising=False)
+    assert p._installed_data(str(apps / "alba-probe")) == str(apps / "alba-probe" / "data")
+    assert p._installed_data(str(tmp_path / "checkout")) is None   # a checkout outside Crew keeps the usual folder
+    monkeypatch.setattr(p, "APP", str(apps / "alba-probe"))
+    assert p.data_dir() == str(apps / "alba-probe" / "data")
+    monkeypatch.setenv("ALBA_DATA_DIR", str(tmp_path / "x"))
+    assert p.data_dir() == str(tmp_path / "x")

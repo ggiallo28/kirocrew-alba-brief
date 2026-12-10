@@ -14,8 +14,8 @@ const SIZE = 58
 export default function Mascot({ roam = false, gutter = false }: { roam?: boolean; gutter?: boolean }) {
   const { cfg, addReminder, removeReminder } = useConfig()
   const { t, lang, code } = useLang()
-  const { openChat } = useChatLauncher() as any
-  const api = useAppApi() as any
+  const { openChat } = useChatLauncher()
+  const api = useAppApi()
   const [listOpen, setListOpen] = useState(false)
   const [triedChat, setTriedChat] = useState(false)
   const [msgs, setMsgs] = useState<{ from: 'me' | 'al'; text: string }[]>([])
@@ -100,7 +100,7 @@ export default function Mascot({ roam = false, gutter = false }: { roam?: boolea
   }, [])
   // La gallina ogni tanto dice qualcosa di spontaneo (mai "cliccami") e non disturba mai.
   useEffect(() => {
-    const fast = (window as any).__albaTeaserMs as number | undefined
+    const fast = window.__albaTeaserMs as number | undefined
     let timer: ReturnType<typeof setTimeout>
     let hide: ReturnType<typeof setTimeout>
     const pick = (): string => {
@@ -212,7 +212,7 @@ export default function Mascot({ roam = false, gutter = false }: { roam?: boolea
   const huntToken = useRef(0)
   const flyToken = useRef(0)
   const setFace = (f: number) => {
-    if (f !== face.current) { face.current = f; if (svgRef.current) (svgRef.current.style as any).scale = f < 0 ? '-1 1' : '1 1' }
+    if (f !== face.current) { face.current = f; if (svgRef.current) svgRef.current.style.scale = f < 0 ? '-1 1' : '1 1' }
   }
   const placeTeaser = () => {
     const te = teaserRef.current, pn = pane()
@@ -223,7 +223,7 @@ export default function Mascot({ roam = false, gutter = false }: { roam?: boolea
     const x = Math.max(8, Math.min(W - tw - 8, p.x + 34))
     let y = p.y - 36 - th
     if (y < 8) y = p.y + 36
-    ;(te.style as any).translate = `${x.toFixed(1)}px ${y.toFixed(1)}px`
+    ;te.style.translate = `${x.toFixed(1)}px ${y.toFixed(1)}px`
   }
   // il fumetto della conversazione si apre sopra (o sotto) la gallina, ovunque sia
   const placeBubble = () => {
@@ -236,7 +236,7 @@ export default function Mascot({ roam = false, gutter = false }: { roam?: boolea
     let y = p.y - 29 - 14 - bh
     let below = false
     if (y < 8) { below = true; y = p.y + 29 + 14; if (y + bh > H - 8) y = Math.max(8, H - bh - 8) }
-    ;(el.style as any).translate = `${x.toFixed(1)}px ${y.toFixed(1)}px`
+    ;el.style.translate = `${x.toFixed(1)}px ${y.toFixed(1)}px`
     el.style.setProperty('--tail', `${Math.max(16, Math.min(bw - 30, p.x - x - 7))}px`)
     el.classList.toggle('below', below)
   }
@@ -252,7 +252,7 @@ export default function Mascot({ roam = false, gutter = false }: { roam?: boolea
     const p = pos.current
     if (p && Math.abs(p.x - s.x) < 90 && Math.abs(p.y - s.y) < 60) y = Math.min(y, p.y - 42 - th)
     if (y < 8) y = s.y + 16
-    ;(te.style as any).translate = `${x.toFixed(1)}px ${y.toFixed(1)}px`
+    ;te.style.translate = `${x.toFixed(1)}px ${y.toFixed(1)}px`
   }
 
   const tick = (t: number) => {
@@ -312,7 +312,7 @@ export default function Mascot({ roam = false, gutter = false }: { roam?: boolea
     p.y += v.y * dt
     const speed = Math.hypot(v.x, v.y)
     if (Math.abs(v.x) > 7) setFace(v.x >= 0 ? 1 : -1)
-    if (btnRef.current) (btnRef.current.style as any).translate = `${(p.x - h.x).toFixed(2)}px ${(p.y - h.y).toFixed(2)}px`
+    if (btnRef.current) btnRef.current.style.translate = `${(p.x - h.x).toFixed(2)}px ${(p.y - h.y).toFixed(2)}px`
 
     // passo vero: la testa scatta in avanti e poi resta quasi ferma mentre il corpo avanza,
     // le zampe si alzano e si alternano; di corsa fa passi lunghi con piccoli salti
@@ -322,7 +322,7 @@ export default function Mascot({ roam = false, gutter = false }: { roam?: boolea
       const amp = Math.min(1, speed / 20)
       phase.current += (speed * dt / (running ? 20 : 10.5)) * Math.PI
       const ph = phase.current
-      const set = (el: SVGElement | null | undefined, k: 'translate' | 'rotate', val: string) => { if (el) (el.style as any)[k] = val }
+      const set = (el: SVGElement | null | undefined, k: 'translate' | 'rotate', val: string) => { if (el) el.style[k] = val }
       if (amp > 0.02 || gaitOn.current) {
         const u = (((ph / Math.PI) % 1) + 1) % 1
         const ease = (x: number) => 1 - (1 - x) ** 3
@@ -334,8 +334,8 @@ export default function Mascot({ roam = false, gutter = false }: { roam?: boolea
         const sw = (running ? 48 : 40) * amp
         set(pt.lf, 'rotate', `${(Math.sin(ph) * sw).toFixed(1)}deg`)
         set(pt.lb, 'rotate', `${(-Math.sin(ph) * sw).toFixed(1)}deg`)
-        if (pt.lf) (pt.lf.style as any).translate = `0 ${(-Math.max(0, Math.cos(ph)) * 2.2 * amp).toFixed(2)}px`
-        if (pt.lb) (pt.lb.style as any).translate = `0 ${(-Math.max(0, -Math.cos(ph)) * 2.2 * amp).toFixed(2)}px`
+        if (pt.lf) pt.lf.style.translate = `0 ${(-Math.max(0, Math.cos(ph)) * 2.2 * amp).toFixed(2)}px`
+        if (pt.lb) pt.lb.style.translate = `0 ${(-Math.max(0, -Math.cos(ph)) * 2.2 * amp).toFixed(2)}px`
         set(pt.head, 'translate', `${headX.toFixed(2)}px ${headY.toFixed(2)}px`)
         gaitOn.current = amp > 0.02
       }
@@ -364,9 +364,9 @@ export default function Mascot({ roam = false, gutter = false }: { roam?: boolea
       cs[i]!.y += (ty - cs[i]!.y) * rate
       if (Math.abs(tx - cs[i]!.x) > 0.4 || Math.abs(ty - cs[i]!.y) > 0.4) settled = false
       const el = chickEls.current[i]
-      if (el) (el.style as any).translate = `${(cs[i]!.x - 8).toFixed(2)}px ${(cs[i]!.y - 8).toFixed(2)}px`
+      if (el) el.style.translate = `${(cs[i]!.x - 8).toFixed(2)}px ${(cs[i]!.y - 8).toFixed(2)}px`
       // il pulcino guarda dove sta andando (il disegno guarda a destra: a sinistra va specchiato)
-      if (el) (el.style as any).scale = (speed > 8 ? hx : face.current) < 0 ? '-1 1' : '1 1'
+      if (el) el.style.scale = (speed > 8 ? hx : face.current) < 0 ? '-1 1' : '1 1'
     }
     // il fumetto spontaneo segue la gallina
     if (teaserRef.current) placeTeaser()
@@ -380,15 +380,15 @@ export default function Mascot({ roam = false, gutter = false }: { roam?: boolea
         const e = 1 - (1 - u) ** 3
         const bx = p.x + face.current * 22, by = p.y - 6
         const x = w.x + (bx - w.x) * e, y = (w.cy0 ?? wy - 37) + (by - 4 - (w.cy0 ?? wy - 32)) * e
-        if (wormEl.current) (wormEl.current.style as any).translate = `${(x - 20).toFixed(2)}px ${y.toFixed(2)}px`
+        if (wormEl.current) wormEl.current.style.translate = `${(x - 20).toFixed(2)}px ${y.toFixed(2)}px`
       } else {
         const tr = `${(w.x - 20).toFixed(2)}px ${(wy - 50).toFixed(2)}px`
-        if (wormEl.current) (wormEl.current.style as any).translate = tr
-        if (spotEl.current) (spotEl.current.style as any).translate = tr
+        if (wormEl.current) wormEl.current.style.translate = tr
+        if (spotEl.current) spotEl.current.style.translate = tr
       }
       wormBusy = true
     }
-    if (reactEl.current) (reactEl.current.style as any).translate = `${(p.x - 20 + face.current * 10).toFixed(2)}px ${(p.y - 56).toFixed(2)}px`
+    if (reactEl.current) reactEl.current.style.translate = `${(p.x - 20 + face.current * 10).toFixed(2)}px ${(p.y - 56).toFixed(2)}px`
     const homeErr = !roamRef.current && !flying.current && !nav.current ? Math.hypot(h.x - p.x, h.y - p.y) : 0
     if (nav.current || speed > 0.6 || !settled || wormBusy || homeErr > 0.3 || drag.current?.moved) raf.current = requestAnimationFrame(tick)
     else raf.current = 0
@@ -406,7 +406,7 @@ export default function Mascot({ roam = false, gutter = false }: { roam?: boolea
   useEffect(() => {
     const sc = scEl()
     if (!sc) return
-    const on = () => { if (slimeEl.current) (slimeEl.current.style as any).translate = `0 ${(-sc.scrollTop).toFixed(1)}px` }
+    const on = () => { if (slimeEl.current) slimeEl.current.style.translate = `0 ${(-sc.scrollTop).toFixed(1)}px` }
     sc.addEventListener('scroll', on, { passive: true })
     return () => sc.removeEventListener('scroll', on)
   }, [roam, gutter])
@@ -421,7 +421,7 @@ export default function Mascot({ roam = false, gutter = false }: { roam?: boolea
         const busy = pressed.current || latest.current.open || (a && (/INPUT|TEXTAREA|SELECT/.test(a.tagName) || a.isContentEditable)) || !!document.querySelector('.ppop, .dockpop')
         if (!busy && !snail.current) startSnail()
         loop()
-      }, (window as any).__albaScene === 'snail' ? 1200 : 45000 + Math.random() * 60000)
+      }, window.__albaScene === 'snail' ? 1200 : 45000 + Math.random() * 60000)
     }
     loop()
     return () => clearTimeout(timer)
@@ -490,8 +490,8 @@ export default function Mascot({ roam = false, gutter = false }: { roam?: boolea
     const i = document.createElement('i')
     i.className = 'slime'
     const sc = scEl()?.scrollTop ?? 0
-    ;(i.style as any).translate = `${x.toFixed(1)}px ${(y + sc).toFixed(1)}px`   // coordinate di pagina: la scia resta dov'è stata lasciata
-    ;(host.style as any).translate = `0 ${(-sc).toFixed(1)}px`
+    ;i.style.translate = `${x.toFixed(1)}px ${(y + sc).toFixed(1)}px`   // coordinate di pagina: la scia resta dov'è stata lasciata
+    ;host.style.translate = `0 ${(-sc).toFixed(1)}px`
     i.addEventListener('animationend', () => i.remove())
     host.appendChild(i)
     if (host.childElementCount > 70) host.firstElementChild?.remove()
@@ -510,7 +510,7 @@ export default function Mascot({ roam = false, gutter = false }: { roam?: boolea
       s.sc = scNow
       s.y -= d
       for (const q of s.path) q[1] -= d
-      if (slimeEl.current) (slimeEl.current.style as any).translate = `0 ${(-scNow).toFixed(1)}px`
+      if (slimeEl.current) slimeEl.current.style.translate = `0 ${(-scNow).toFixed(1)}px`
       if (snailBubbleRef.current) placeSnailBubble()
     }
     let st = 0
@@ -543,9 +543,9 @@ export default function Mascot({ roam = false, gutter = false }: { roam?: boolea
     }
     if (s.phase !== 'crawl' && s.phase !== 'leave') snailTilt.current += (0 - snailTilt.current) * Math.min(1, dt * 3)   // ferma, torna in piano
     if (snailEl.current) {
-      (snailEl.current.style as any).translate = `${(s.x - 17).toFixed(2)}px ${(s.y - 11).toFixed(2)}px`
-      ;(snailEl.current.style as any).scale = snailFace.current < 0 ? '-1 1' : '1 1'   // il disegno guarda a destra
-      ;(snailEl.current.style as any).rotate = `${(snailTilt.current * snailFace.current).toFixed(1)}deg`
+      snailEl.current.style.translate = `${(s.x - 17).toFixed(2)}px ${(s.y - 11).toFixed(2)}px`
+      ;snailEl.current.style.scale = snailFace.current < 0 ? '-1 1' : '1 1'   // il disegno guarda a destra
+      ;snailEl.current.style.rotate = `${(snailTilt.current * snailFace.current).toFixed(1)}deg`
       snailEl.current.style.setProperty('--st', st.toFixed(3))
     }
     snailRaf.current = requestAnimationFrame(snailTick)
@@ -674,7 +674,8 @@ export default function Mascot({ roam = false, gutter = false }: { roam?: boolea
       snailFace.current = spot.side       // ...e la lumaca si gira verso di lei
       // quando la gallina le arriva accanto la lumaca ritira un attimo le antenne, poi si riaffaccia e parla
       if (snailEl.current) snailEl.current.dataset.state = 'shy'
-      setTimeout(() => snailTalk(token, spot.token), 850)
+      const met = spot
+      setTimeout(() => snailTalk(token, met.token), 850)
     }, 150)
   }
   const startSnail = (): boolean => {
@@ -786,7 +787,7 @@ export default function Mascot({ roam = false, gutter = false }: { roam?: boolea
         b.landed = true
         if (bflyEl.current) bflyEl.current.dataset.state = 'perch'
         if (bflyReact.current) {
-          (bflyReact.current.style as any).translate = `${(p.x - 20).toFixed(1)}px ${(p.y - 62).toFixed(1)}px`
+          bflyReact.current.style.translate = `${(p.x - 20).toFixed(1)}px ${(p.y - 62).toFixed(1)}px`
           bflyReact.current.dataset.state = 'on'
         }
       }
@@ -811,8 +812,8 @@ export default function Mascot({ roam = false, gutter = false }: { roam?: boolea
     const fl = b.landed ? 0 : 1
     const ox = Math.sin(b.t * 4.7) * 5 * fl, oy = (Math.sin(b.t * 9.3) * 4 + Math.sin(b.t * 2.3) * 5) * fl
     if (bflyEl.current) {
-      (bflyEl.current.style as any).translate = `${(b.x + ox - 12).toFixed(2)}px ${(b.y + oy - 12).toFixed(2)}px`
-      ;(bflyEl.current.style as any).rotate = `${Math.max(-20, Math.min(20, b.vx * 0.14)).toFixed(1)}deg`
+      bflyEl.current.style.translate = `${(b.x + ox - 12).toFixed(2)}px ${(b.y + oy - 12).toFixed(2)}px`
+      ;bflyEl.current.style.rotate = `${Math.max(-20, Math.min(20, b.vx * 0.14)).toFixed(1)}deg`
     }
     bflyRaf.current = requestAnimationFrame(bflyTick)
   }
@@ -985,7 +986,7 @@ export default function Mascot({ roam = false, gutter = false }: { roam?: boolea
     if (e.button !== 0 || open) return
     if (!pane()) return
     // riallinea la posizione interna a quella che si vede (dopo un ridimensionamento potrebbero differire)
-    const m = /(-?[\d.]+)px\s+(-?[\d.]+)px/.exec(String((btnRef.current?.style as any)?.translate ?? ''))
+    const m = /(-?[\d.]+)px\s+(-?[\d.]+)px/.exec(String(btnRef.current?.style.translate ?? ''))
     const hm = home()
     pos.current = { x: hm.x + (m ? parseFloat(m[1]!) : 0), y: hm.y + (m ? parseFloat(m[2]!) : 0) }
     drag.current = { id: e.pointerId, sx: e.clientX, sy: e.clientY, lx: e.clientX, ly: e.clientY, moved: false }
@@ -1076,7 +1077,7 @@ export default function Mascot({ roam = false, gutter = false }: { roam?: boolea
     if (wasRoam.current && !roam) goHome()
     wasRoam.current = roam
     if (!roam && !gutter) return
-    const speedUp = ((window as any).__albaRoamMs as number | undefined) ?? 0
+    const speedUp = (window.__albaRoamMs as number | undefined) ?? 0
     let timer: ReturnType<typeof setTimeout>
     let first = true
     const loop = () => {
@@ -1085,8 +1086,8 @@ export default function Mascot({ roam = false, gutter = false }: { roam?: boolea
         const a = document.activeElement as HTMLElement | null
         const busy = pressed.current || latest.current.open || (a && (/INPUT|TEXTAREA|SELECT/.test(a.tagName) || a.isContentEditable)) || !!document.querySelector('.ppop, .dockpop')
         if (!busy && !nav.current && !hunt.current && !hatchingRef.current) {
-          const forceHunt = (window as any).__albaHunt as number | undefined
-          const scene = (window as any).__albaScene as string | undefined
+          const forceHunt = window.__albaHunt as number | undefined
+          const scene = window.__albaScene as string | undefined
           const visit = roam && (scene === 'butterfly' || (!first && !scene && Math.random() < 0.12)) && startButterfly()
           if (!visit && !(roam && scene !== 'butterfly' && scene !== 'snail' && (first || Math.random() < (forceHunt ?? 0.4)) && startHunt())) startTrip()
           first = false
@@ -1120,8 +1121,8 @@ export default function Mascot({ roam = false, gutter = false }: { roam?: boolea
   // Vita da gallina: ogni tanto becchetta, si guarda intorno, sbatte le ali, gratta, dorme o fa due passi.
   useEffect(() => {
     if (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    const speed = ((window as any).__albaHenMs as number | undefined) ?? 0
-    const forced = (window as any).__albaAct as string | undefined
+    const speed = (window.__albaHenMs as number | undefined) ?? 0
+    const forced = window.__albaAct as string | undefined
     let timer: ReturnType<typeof setTimeout>
     let end: ReturnType<typeof setTimeout>
     const DUR: Record<string, number> = { peck: 1800, look: 2300, flap: 1600, scratch: 1400, nap: 4800, walk: 1500, dizzy: 1800 }
@@ -1140,7 +1141,7 @@ export default function Mascot({ roam = false, gutter = false }: { roam?: boolea
             kick()
           }
           setAct(pick)
-          if (!(window as any).__albaHold && pick !== 'walk') end = setTimeout(() => setAct(null), speed ? DUR[pick]! / 2 : DUR[pick]!)
+          if (!window.__albaHold && pick !== 'walk') end = setTimeout(() => setAct(null), speed ? DUR[pick]! / 2 : DUR[pick]!)
         }
         next()
       }, speed ? speed : 3500 + Math.random() * 4500)
@@ -1389,30 +1390,30 @@ export default function Mascot({ roam = false, gutter = false }: { roam?: boolea
       {wormOn && worm.current ? (
         <>
           {(
-            <div className="wormspot" ref={spotEl} data-state="in" style={{ translate: `${worm.current.x - 20}px ${worm.current.y - 50}px` } as any} aria-hidden="true">
+            <div className="wormspot" ref={spotEl} data-state="in" style={{ translate: `${worm.current.x - 20}px ${worm.current.y - 50}px` }} aria-hidden="true">
               <svg className="mound" viewBox="0 0 40 14">
                 <ellipse cx="20" cy="9" rx="17" ry="5" fill="#5E3B1E" />
                 <ellipse cx="20" cy="7.6" rx="15" ry="4.4" fill="#7B5128" />
                 <ellipse cx="20" cy="7.2" rx="6.5" ry="2.3" fill="#24150a" />
                 <circle cx="9" cy="8" r="1.1" fill="#9A6A38" /><circle cx="31" cy="8.6" r="1.3" fill="#9A6A38" /><circle cx="26" cy="5.6" r=".9" fill="#9A6A38" />
               </svg>
-              {[0, 1, 2, 3, 4].map((i) => <i key={i} className="crumb" style={{ ['--dx' as any]: `${(i - 2) * 8 + (i % 2 ? 3 : -3)}px`, ['--dy' as any]: `${-14 - (i % 3) * 5}px`, animationDelay: `${i * 0.03}s` }} />)}
+              {[0, 1, 2, 3, 4].map((i) => <i key={i} className="crumb" style={{ ['--dx']: `${(i - 2) * 8 + (i % 2 ? 3 : -3)}px`, ['--dy']: `${-14 - (i % 3) * 5}px`, animationDelay: `${i * 0.03}s` }} />)}
             </div>
           )}
           {(
-          <div className="worm" ref={wormEl} data-state="up" style={{ translate: `${worm.current.x - 20}px ${worm.current.y - 50}px` } as any} aria-hidden="true">
+          <div className="worm" ref={wormEl} data-state="up" style={{ translate: `${worm.current.x - 20}px ${worm.current.y - 50}px` }} aria-hidden="true">
             <div className="wormclip">
                 <svg className="wormbody" viewBox="0 0 14 32">
-                  {/* segmento 0 */}<circle className="seg" style={{ ["--i" as any]: 0 }} cx="7" cy="30.0" r="1.3" fill="#F9A8D4" stroke="#F472B6" strokeWidth=".5" />
-                  {/* segmento 1 */}<circle className="seg" style={{ ["--i" as any]: 1 }} cx="7" cy="27.1" r="1.9" fill="#F7A0CD" stroke="#F472B6" strokeWidth=".5" />
-                  {/* segmento 2 */}<circle className="seg" style={{ ["--i" as any]: 2 }} cx="7" cy="24.2" r="2.4" fill="#F9A8D4" stroke="#F472B6" strokeWidth=".5" />
-                  {/* segmento 3 */}<circle className="seg" style={{ ["--i" as any]: 3 }} cx="7" cy="21.3" r="2.7" fill="#F7A0CD" stroke="#F472B6" strokeWidth=".5" />
-                  {/* segmento 4 */}<circle className="seg" style={{ ["--i" as any]: 4 }} cx="7" cy="18.4" r="2.9" fill="#F9A8D4" stroke="#F472B6" strokeWidth=".5" />
-                  {/* segmento 5 */}<circle className="seg" style={{ ["--i" as any]: 5 }} cx="7" cy="15.5" r="2.9" fill="#F7A0CD" stroke="#F472B6" strokeWidth=".5" />
-                  {/* segmento 6 */}<circle className="seg" style={{ ["--i" as any]: 6 }} cx="7" cy="12.6" r="2.8" fill="#F9A8D4" stroke="#F472B6" strokeWidth=".5" />
-                  {/* segmento 7 */}<circle className="seg" style={{ ["--i" as any]: 7 }} cx="7" cy="9.7" r="2.7" fill="#F7A0CD" stroke="#F472B6" strokeWidth=".5" />
-                  {/* segmento 8 */}<circle className="seg" style={{ ["--i" as any]: 8 }} cx="7" cy="6.8" r="2.6" fill="#F9A8D4" stroke="#F472B6" strokeWidth=".5" />
-                  <g className="seg wormhead" style={{ ['--i' as any]: 9 }}>
+                  {/* segmento 0 */}<circle className="seg" style={{ ["--i"]: 0 }} cx="7" cy="30.0" r="1.3" fill="#F9A8D4" stroke="#F472B6" strokeWidth=".5" />
+                  {/* segmento 1 */}<circle className="seg" style={{ ["--i"]: 1 }} cx="7" cy="27.1" r="1.9" fill="#F7A0CD" stroke="#F472B6" strokeWidth=".5" />
+                  {/* segmento 2 */}<circle className="seg" style={{ ["--i"]: 2 }} cx="7" cy="24.2" r="2.4" fill="#F9A8D4" stroke="#F472B6" strokeWidth=".5" />
+                  {/* segmento 3 */}<circle className="seg" style={{ ["--i"]: 3 }} cx="7" cy="21.3" r="2.7" fill="#F7A0CD" stroke="#F472B6" strokeWidth=".5" />
+                  {/* segmento 4 */}<circle className="seg" style={{ ["--i"]: 4 }} cx="7" cy="18.4" r="2.9" fill="#F9A8D4" stroke="#F472B6" strokeWidth=".5" />
+                  {/* segmento 5 */}<circle className="seg" style={{ ["--i"]: 5 }} cx="7" cy="15.5" r="2.9" fill="#F7A0CD" stroke="#F472B6" strokeWidth=".5" />
+                  {/* segmento 6 */}<circle className="seg" style={{ ["--i"]: 6 }} cx="7" cy="12.6" r="2.8" fill="#F9A8D4" stroke="#F472B6" strokeWidth=".5" />
+                  {/* segmento 7 */}<circle className="seg" style={{ ["--i"]: 7 }} cx="7" cy="9.7" r="2.7" fill="#F7A0CD" stroke="#F472B6" strokeWidth=".5" />
+                  {/* segmento 8 */}<circle className="seg" style={{ ["--i"]: 8 }} cx="7" cy="6.8" r="2.6" fill="#F9A8D4" stroke="#F472B6" strokeWidth=".5" />
+                  <g className="seg wormhead" style={{ ['--i']: 9 }}>
                     <circle cx="7" cy="4.4" r="3.3" fill="#F472B6" />
                     <circle cx="8.4" cy="3.6" r=".85" fill="#3B1D06" />
                   </g>
@@ -1429,7 +1430,7 @@ export default function Mascot({ roam = false, gutter = false }: { roam?: boolea
       <div className="slimes" ref={slimeEl} aria-hidden="true" />
       {snailOn && snail.current ? (
         <>
-          <div className="snail" ref={snailEl} data-state="crawl" style={{ translate: `${snail.current.x - 17}px ${snail.current.y - 11}px`, scale: snailFace.current < 0 ? '-1 1' : '1 1' } as any} aria-hidden="true">
+          <div className="snail" ref={snailEl} data-state="crawl" style={{ translate: `${snail.current.x - 17}px ${snail.current.y - 11}px`, scale: snailFace.current < 0 ? '-1 1' : '1 1' }} aria-hidden="true">
             <svg viewBox="0 0 40 26" width="34" height="22">
               <path className="sfoot" d="M3 22 Q1.5 19 6 18.4 L26 17.6 Q30 17.4 31.4 13.4 Q32.4 9.8 35 10.6 Q37.4 12 35.8 16.6 Q33.6 22.4 28 23 L6 23 Q3.6 23 3 22 Z" fill="#CDBB96" stroke="#9C8A63" strokeWidth=".6" />
               <g className="sshell">
@@ -1449,7 +1450,7 @@ export default function Mascot({ roam = false, gutter = false }: { roam?: boolea
       ) : null}
       {bflyOn ? (
         <>
-          <div className="albabug" ref={bflyEl} data-state="fly" style={{ translate: '-80px -80px' } as any} aria-hidden="true">
+          <div className="albabug" ref={bflyEl} data-state="fly" style={{ translate: '-80px -80px' }} aria-hidden="true">
             {bflyOn === 'bee' ? (
               <svg viewBox="0 0 24 24" width="18" height="18">
                 <ellipse className="wing" cx="8" cy="8" rx="3.6" ry="2.4" fill="#fff" opacity=".75" />

@@ -2,11 +2,12 @@ name: test
 on: [push, pull_request]
 jobs:
   python:
-    # Linux runs the file lock, the secret-store file fallback and the notification code the way a Linux install does
+    # Live check 10 (task 1.11): the file lock, the secret store and the notification code on Linux, macOS and Windows.
+    # The tests must pass on each host; the platform probe only records what it saw, in the job summary.
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -15,6 +16,36 @@ jobs:
           python-version: "3.12"
       - run: pip install pytest
       - run: python -m pytest tests -q
+      - name: platform probe (records lock, secret store, notifications)
+        if: always()
+        run: python tests/platform_probe.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: platform-probe-${{ matrix.os }}
+          path: platform-probe.json
+          if-no-files-found: ignore
+
+  linux-secret-service:
+    # The Linux runners have no Secret Service, so the job above sees the file fallback. Here a real gnome-keyring runs
+    # under its own D-Bus session, so the probe exercises secret-tool the way a Linux desktop does.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update && sudo apt-get install -y gnome-keyring libsecret-tools dbus-x11 libnotify-bin
+      - name: platform probe with a running keyring
+        run: |
+          dbus-run-session -- sh -c 'echo -n "ci" | gnome-keyring-daemon --unlock --components=secrets >/dev/null && python tests/platform_probe.py'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: platform-probe-linux-secret-service
+          path: platform-probe.json
+          if-no-files-found: ignore
+
   ui:
     runs-on: ubuntu-latest
     steps:

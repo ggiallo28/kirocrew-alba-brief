@@ -9,7 +9,7 @@ Task numbers follow the order of work in section 17 of the brief: live checks, a
 ## Tasks
 
 - [ ] 1. Live checks on Kiro Crew, owner present (brief step 1)
-  - [ ] 1.1 Write the probe plan for every live check: what will run, which approvals to expect, the order. Give it to the owner and wait for the go-ahead.
+  - [x] 1.1 Write the probe plan for every live check: what will run, which approvals to expect, the order. Give it to the owner and wait for the go-ahead.
     - _Requirements: 14.12, 16.11_
     - _Test: The plan is reviewed by the owner and recorded. No run starts before the go-ahead._
     - _Rule: tell the owner first what will run and which approvals to expect, wait for the go-ahead, never start unattended._
@@ -29,7 +29,7 @@ Task numbers follow the order of work in section 17 of the brief: live checks, a
     - _Requirements: 14.11, 16.4_
     - _Test: Probe agent per backend. Recorded result._
     - _Rule: tell the owner first what will run and which approvals to expect, wait for the go-ahead, never start unattended._
-  - [ ] 1.6 Live check 5: whether the Google sign-in grant and the Slack token are read-only. Compare with the scopes in the code.
+  - [x] 1.6 Live check 5: whether the Google sign-in grant and the Slack token are read-only. Compare with the scopes in the code.
     - _Requirements: 14.7, 16.5_
     - _Test: Recorded granted scopes per account type._
     - _Rule: tell the owner first what will run and which approvals to expect, wait for the go-ahead, never start unattended._
@@ -41,7 +41,7 @@ Task numbers follow the order of work in section 17 of the brief: live checks, a
     - _Requirements: 12.18, 16.7_
     - _Test: An update of a test install, recorded._
     - _Rule: tell the owner first what will run and which approvals to expect, wait for the go-ahead, never start unattended._
-  - [ ] 1.9 Live check 8: how the run token reaches each tool call (an environment variable of the tool server per session, or an argument).
+  - [x] 1.9 Live check 8: how the run token reaches each tool call (an environment variable of the tool server per session, or an argument).
     - _Requirements: 13.8, 16.8_
     - _Test: Recorded result and the chosen mechanism in the design._
     - _Rule: tell the owner first what will run and which approvals to expect, wait for the go-ahead, never start unattended._
@@ -75,19 +75,19 @@ Task numbers follow the order of work in section 17 of the brief: live checks, a
     - _Requirements: 14.16, 14.17_
     - _Test: Pipeline tests with a stub chat API: the chat is deleted after success, failure and timeout, the reason is recorded first, a running step's chat is kept, and a failed delete is retried._
 
-- [ ] 3. Tests of limitation 41, written first (brief step 3)
-  - [ ] 3.1 Test `_verify` and `_guard`: valid signature, stale timestamp, wrong body, Host, Origin, missing Origin.
+- [x] 3. Tests of limitation 41, written first (brief step 3)
+  - [x] 3.1 Test `_verify` and `_guard`: valid signature, stale timestamp, wrong body, Host, Origin, missing Origin.
     - _Requirements: 11.12, 15.9_
     - _Test: pytest cases for each._
-  - [ ] 3.2 Test the confinement of `folder_read`: path traversal, symlinks, hidden files, files outside enabled folders.
+  - [x] 3.2 Test the confinement of `folder_read`: path traversal, symlinks, hidden files, files outside enabled folders.
     - _Requirements: 11.12, 15.9_
     - _Test: pytest cases for each._
-  - [ ] 3.3 Test the error branches of `refresh()`: HTTP error, revoked token, IMAP rejection, network error.
+  - [x] 3.3 Test the error branches of `refresh()`: HTTP error, revoked token, IMAP rejection, network error.
     - _Requirements: 11.12, 15.9_
     - _Test: pytest cases for each._
 
 - [ ] 4. Repository interface, then SQLite behind it (brief step 4)
-  - [ ] 4.1 List every file Alba reads or writes and who touches it. Map each to quarantine, trusted or ledger.
+  - [x] 4.1 List every file Alba reads or writes and who touches it. Map each to quarantine, trusted or ledger.
     - _Requirements: 12.1, 12.2, 12.3, 12.4_
     - _Test: A test lists `data/` and fails on a file with no mapping._
   - [ ] 4.2 Put data access behind one repository interface with the current files behind it. No behavior change.
@@ -179,7 +179,7 @@ Task numbers follow the order of work in section 17 of the brief: live checks, a
     - _Requirements: 13.14_
     - _Test: The view lists rows, and no agent tool reads the ledger (policy matrix)._
 
-- [ ] 8. Group A fixes, release 1.52.2, along the way (brief step 8)
+- [x] 8. Group A fixes, release 1.52.2, along the way (brief step 8)
   - [x] 8.1 Remove `ui/dist/` from `.gitignore` and commit the bundle that matches `app.json`.
     - _Requirements: 11.16_
     - _Test: A test fails when `app.json` names a bundle that does not exist._
@@ -216,10 +216,10 @@ Task numbers follow the order of work in section 17 of the brief: live checks, a
   - [x] 8.12 Switch `cfgSave`, `remOp` and `useLangSync` in `ui/src/shared.tsx` to the endpoint.
     - _Requirements: 9.8, 9.9_
     - _Test: A `verifiedAt` written between the page's read and write is kept._
-  - [ ] 8.13 Apply `redact()` to every text field in `safety.sanitize()`.
+  - [x] 8.13 Apply `redact()` to every text field in `safety.sanitize()`.
     - _Requirements: 11.3_
     - _Test: A secret in each text field is masked._
-  - [ ] 8.14 Answer 400 for a negative or non-numeric `Content-Length` and 413 above the body cap, without reading the body.
+  - [x] 8.14 Answer 400 for a negative or non-numeric `Content-Length` and 413 above the body cap, without reading the body.
     - _Requirements: 11.4_
     - _Test: Tests for negative, non-numeric and oversized values._
   - [x] 8.15 Cache the Google access token per account until shortly before it expires.
@@ -240,19 +240,19 @@ Task numbers follow the order of work in section 17 of the brief: live checks, a
   - [x] 8.20 List every outside call in the README privacy section: IP lookup, Wikimedia, Google News, Nominatim, each app's API.
     - _Requirements: 11.1_
     - _Test: A test that the README names each outside host found in the code._
-  - [ ] 8.21 Move the IP lookup to HTTPS or make it optional, and give the Nominatim User-Agent a generic client name with no personal contact. Check Nominatim's policy and the provider's HTTPS support. [Unconfirmed]
+  - [x] 8.21 Move the IP lookup to HTTPS or make it optional, and give the Nominatim User-Agent a generic client name with no personal contact. Check Nominatim's policy and the provider's HTTPS support. [Unconfirmed]
     - _Requirements: 11.2_
     - _Test: No request is made when the lookup is off._
   - [x] 8.22 Compute Outlook's "today" from local midnight instead of midnight UTC in `outlook_snapshot`.
     - _Requirements: 9.11_
     - _Test: A test with a fixed clock and a non-UTC time zone shows the events and mail of the local day._
-  - [ ] 8.23 Show a visible warning on the setup page when secrets are stored in the file fallback (`~/.alba-secrets`) because no system secret store exists. Report the fallback in the status endpoint.
+  - [x] 8.23 Show a visible warning on the setup page when secrets are stored in the file fallback (`~/.alba-secrets`) because no system secret store exists. Report the fallback in the status endpoint.
     - _Requirements: 11.19, 14.6_
     - _Test: The status endpoint reports the fallback when no store is found, and the page renders the warning._
-  - [ ] 8.24 State one rule in the `alba-bot` prompt and in `skills/alba-connect/SKILL.md`: Google apps are read only through Alba's own Google connection. Remove the Google steps of the browser sign-in from the prompt (the `authuser` pages and the Google sign-in page). Delete the sections "Reading Gmail from the page" and "Reading Google Calendar from the page" from the skill, and the Google entries of its sign-in example and "Pages per app" list.
+  - [x] 8.24 State one rule in the `alba-bot` prompt and in `skills/alba-connect/SKILL.md`: Google apps are read only through Alba's own Google connection. Remove the Google steps of the browser sign-in from the prompt (the `authuser` pages and the Google sign-in page). Delete the sections "Reading Gmail from the page" and "Reading Google Calendar from the page" from the skill, and the Google entries of its sign-in example and "Pages per app" list.
     - _Requirements: 11.18, 14.5_
     - _Test: A test reads the prompt and the skill and fails when a browser instruction names a Google mail, calendar or Drive page._
-  - [ ] 8.25 Extend the code mask in `backend/safety.py` to codes of value, favoring recall: mask the whole token, accept alphanumeric codes of 6 to 40 characters in groups, look at the line after the label, add labels in the six languages, and add an unlabeled rule for code-shaped tokens in free text that skips identifier fields.
+  - [x] 8.25 Extend the code mask in `backend/safety.py` to codes of value, favoring recall: mask the whole token, accept alphanumeric codes of 6 to 40 characters in groups, look at the line after the label, add labels in the six languages, and add an unlabeled rule for code-shaped tokens in free text that skips identifier fields.
     - _Requirements: 14.10_
     - _Test: A six-language corpus of invented codes (including the cases of limitation 50 and codes on the next line) where no character of a code survives, plus identifier fields (`id`, `url`, `ts`, channel ids, issue keys) that stay unchanged and keep `gmail_read` and `slack_channel` working._
   - [x] 8.26 Reopen the hen's chat by the saved name of the current conversation, and make "New conversation" last across closing and reopening the page.
@@ -313,14 +313,14 @@ Task numbers follow the order of work in section 17 of the brief: live checks, a
 ```json
 {
   "waves": [
-    { "id": 0, "tasks": ["1.1", "3.1", "3.2", "3.3", "4.1", "6.3", "8.1", "8.2", "8.3", "8.5", "8.6", "8.8", "8.9", "8.10", "8.11", "8.13", "8.14", "8.15", "8.16", "8.17", "8.18", "8.19", "8.20", "8.21", "8.22", "8.23", "8.24", "8.25", "8.26", "9.2", "9.3", "9.4", "9.6"] },
+    { "id": 0, "tasks": ["1.1", "3.1", "3.2", "3.3", "4.1", "8.1", "8.2", "8.3", "8.5", "8.6", "8.8", "8.9", "8.10", "8.11", "8.13", "8.14", "8.15", "8.16", "8.17", "8.18", "8.19", "8.20", "8.21", "8.22", "8.23", "8.24", "8.25", "8.26", "9.2", "9.3", "9.4", "9.6"] },
     { "id": 1, "tasks": ["1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.9", "1.11", "1.13", "4.2", "8.4", "8.7", "8.12", "10.2"] },
     { "id": 2, "tasks": ["1.10", "2.1", "2.4", "4.3", "4.9", "5.1", "5.6", "9.5", "10.1", "10.5", "11.1"] },
     { "id": 3, "tasks": ["1.12", "2.2", "4.4", "5.2", "5.8", "6.5", "7.1", "10.6"] },
     { "id": 4, "tasks": ["2.3", "4.5", "4.7", "4.8", "5.3", "7.3", "9.1", "10.3"] },
     { "id": 5, "tasks": ["4.6", "5.4"] },
     { "id": 6, "tasks": ["5.5", "5.7", "6.1", "10.4"] },
-    { "id": 7, "tasks": ["5.9", "6.2", "6.4", "7.2"] },
+    { "id": 7, "tasks": ["5.9", "6.2", "6.3", "6.4", "7.2"] },
     { "id": 8, "tasks": ["5.10", "6.6", "10.7"] }
   ]
 }

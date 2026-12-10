@@ -871,7 +871,7 @@ def setup_info(tok: str):
                           "connected": i in conns, "hasSecret": bool(secret_get(app, i)) if kind != "browser" else False,
                           "slackbot": (_json_load(os.path.join(DATA, "slackbot.json"), {}).get(i) or {}).get("url", "") if app == "slack" else ""})
     spaces = sorted({a["space"] for a in accts if a["kind"] == "google" and a["space"]})
-    return {"lang": v["lang"], "store": store_kind(), "googleClientBySpace": {sp: bool(google_client(sp)) for sp in spaces},
+    return {"lang": v["lang"], "store": store_kind(), "storeFallback": store_kind() == "file", "googleClientBySpace": {sp: bool(google_client(sp)) for sp in spaces},
             "redirect": f"http://127.0.0.1:{PORT}/oauth/callback", "accounts": accts}
 
 
@@ -1879,7 +1879,7 @@ def status() -> dict:
     conns = _json_load(CONN, {})
     cfg = _json_load(os.path.join(DATA, "config.json"), {})
     spaces = sorted({a.get("space", "") for app in ("gmail", "calendar", "drive", "googlechat") for a in (cfg.get("accounts") or {}).get(app, []) if a.get("space")})
-    return {"store": store_kind(), "secrets": secrets_present(), "googleClientBySpace": {sp: bool(google_client(sp)) for sp in spaces},
+    return {"store": store_kind(), "storeFallback": store_kind() == "file", "secrets": secrets_present(), "googleClientBySpace": {sp: bool(google_client(sp)) for sp in spaces},
             "accounts": {k: {"app": v["app"], "url": v["url"], "mode": v.get("mode"), "lastSync": v.get("lastSync"), "count": v.get("count"), "team": v.get("team"), "error": v.get("lastError")} for k, v in conns.items()}
             | _slackbot_links(conns)}
 
@@ -2039,6 +2039,20 @@ def task_state_set(d):
     return st
 
 
+MAX_BODY = 65536
+
+
+def _body_length(raw):
+    """Return (length, 0), or (0, status): 400 for a negative or non-numeric Content-Length, 413 above MAX_BODY."""
+    if raw is None or not str(raw).strip():
+        return 0, 0
+    s = str(raw).strip()
+    if not (s.isascii() and s.isdigit()):
+        return 0, 400
+    n = int(s)
+    return (0, 413) if n > MAX_BODY else (n, 0)
+
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -2146,8 +2160,11 @@ class H(BaseHTTPRequestHandler):
         self._out(404, {"error": "not found"})
 
     def do_POST(self):
-        n = int(self.headers.get("Content-Length") or 0)
-        body = self.rfile.read(min(n, 65536))
+        n, bad = _body_length(self.headers.get("Content-Length"))
+        if bad:
+            self.close_connection = True   # the body is not read, so the connection cannot be reused
+            return self._out(bad, {"error": "bad content-length" if bad == 400 else "body too large"})
+        body = self.rfile.read(n)
         route = self._guard("POST", body)
         if route is None:
             return

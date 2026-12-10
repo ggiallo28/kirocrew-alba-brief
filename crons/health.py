@@ -36,6 +36,8 @@ CFG = PATHS.data_file("config.json")
 def _store():
     return PATHS.load_module("alba_cfgstore", "backend", "cfgstore.py")
 LOCATION_MAX_AGE_DAYS = 14  # the machine rarely moves: no need to look this up on every run
+IP_LOOKUP_URL = "http://ip-api.com/json/"   # free tier: HTTP only, hence the opt-in flag `ipLookup`
+NOMINATIM_UA = "Alba-KiroCrew-app/1.0"      # generic client name, no personal contact (Nominatim wants an identifying UA, not a library default)
 PAGES = {
     "gmail": "https://mail.google.com/mail/?authuser={e}",
     "calendar": "https://calendar.google.com/calendar/u/0/r/day?authuser={e}",
@@ -63,9 +65,11 @@ def _fetch_location() -> dict | None:
     A plain IP-geolocation API's own `city` guess is unreliable for ISPs that route a whole rural area through one IP
     block (three different providers gave three different small towns for the same connection, all just noise): asking
     only for lat/lon from the IP lookup, then reverse-geocoding that point to its county/province (a coarser, more
-    stable area that does not flip depending on which exact town the ISP's IP happens to be registered under)."""
+    stable area that does not flip depending on which exact town the ISP's IP happens to be registered under).
+    Only called when the owner turned `ipLookup` on in config.json: ip-api.com's free tier answers on plain HTTP only
+    (HTTPS needs a paid key), so the lookup is opt-in and off by default."""
     try:
-        with urllib.request.urlopen("http://ip-api.com/json/", timeout=6) as r:
+        with urllib.request.urlopen(IP_LOOKUP_URL, timeout=6) as r:
             ip = json.load(r)
         if ip.get("status") != "success":
             return None
@@ -74,7 +78,7 @@ def _fetch_location() -> dict | None:
             return {"region": "", "country": country} if country else None
         geo_req = urllib.request.Request(
             f"https://nominatim.openstreetmap.org/reverse?lat={lat}&lon={lon}&format=jsonv2&zoom=8",
-            headers={"User-Agent": "Alba (personal Kiro Crew app, local use) - contact: the app owner"},
+            headers={"User-Agent": NOMINATIM_UA},
         )
         with urllib.request.urlopen(geo_req, timeout=6) as r:
             geo = json.load(r)
@@ -86,7 +90,9 @@ def _fetch_location() -> dict | None:
 
 
 def _location_update(cur: dict) -> dict | None:
-    """None if the cached location is still fresh enough (no need to look it up on every run)."""
+    """None if the lookup is off (default) or the cached location is still fresh enough."""
+    if cur.get("ipLookup") is not True:
+        return None   # opt-in: no request at all unless the owner enabled it
     loc = cur.get("location") or {}
     age_days = 999
     try:

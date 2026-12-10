@@ -276,6 +276,8 @@ The tool server verifies the caller's run token and role, asks the policy, calls
 | `trusted.db` | Accounts, profiles, schedule, tasks (with archived and closed-at), reminders, brief history (one per date, 30 maximum), votes, snapshots after cleaning, pipeline and run state | Only the backend, through the promote step | The backend, tool answers to the brief and chat agents, the page |
 | `ledger.db` | Audit lines | Only the backend, append only, hash chain | The page, the owner |
 
+The file-by-file map of today's data folder (writer, readers, zone) is the table in `backend/datamap.py`. `tests/test_datamap.py` fails on a file with no row (task 4.1).
+
 SQLite has no users or permissions, so separation gives order and constraints and does not stop a reader of the files. Constraints are listed in Requirement 12.5. Retention is in 12.6.
 
 **Quarantine then promote** (12.7). An agent writes only to quarantine, in a strict schema. The backend, through an identity no agent can use, cleans and validates and writes the accepted result to `trusted.db` in one transaction. A failure leaves the quarantine as it is and records the reason.
@@ -288,7 +290,7 @@ SQLite has no users or permissions, so separation gives order and constraints an
 
 At the start of an agent step the backend issues a short-lived run token: HMAC-SHA256 from the standard library, with a secret generated at first start and kept in the operating system secret store. Claims: `sub`, `run`, `role` (`collector-linkedin`, `collector-slackbot`, `signin-check`, `brief`, `chat`), `step`, `exp`, `purpose`. The tool server verifies it on every call and derives the role from it. The agent never holds credentials for other services.
 
-**Unverified:** how the token reaches each tool call, either an environment variable of the tool server per session, or an argument. A token in the prompt could be copied by a manipulated agent, so it must be short-lived and scoped to one role and one step. To decide in the design task and to test (live check 8, Requirement 13.8). Another gap: on a host with no secret store the code falls back to a file under the user's home (limitation 7), so the token secret would sit in a file readable by an agent on the same account.
+**How the token reaches each tool call (live check 8, recorded 2026-12-10, Kiro Crew 0.14.1).** Crew can pool MCP servers behind its gateway. A pooled server sees only the first session's environment, so an environment variable cannot carry a per-session value. Instead, for a server that declares the capability `experimental.kirocrew.caller-identity` in its `initialize` answer, the gateway adds a `_meta.kirocrew.caller` block (`sessionKey`, `sessionType`, `principalId`, `channelId`) to every `tools/call`, after stripping any block the client sent, so the agent cannot forge it (`kiro_crew/mcp_caller.py`). On this installation `mcp_gateway.enabled` is `false`: Alba's tool server runs unpooled, one stdio process per session, with no caller block, and Crew identifies the session through the process environment (`KIROCREW_SESSION_KEY`). **Chosen mechanism:** the tool server binds each call to the caller identity Crew supplies (the gateway block when pooled, the per-process session key when not), and the backend maps that session key to the run it opened; no token travels in the prompt or as a tool argument. The tool server declares the capability so it works in both modes. To confirm in session B: that `KIROCREW_SESSION_KEY` reaches Alba's tool server unpooled. Another gap: on a host with no secret store the code falls back to a file under the user's home (limitation 7), so the token secret would sit in a file readable by an agent on the same account.
 
 ### Policy table
 
@@ -471,6 +473,104 @@ Run on a real Kiro Crew, with the owner present, after telling the owner what wi
 9. A policy test that runs an agent session and checks what the harness really allowed and denied. It needs a live Crew.
 10. Windows and Linux: the file lock, the secret store and the notification code are untested.
 11. In one chat: whether the agent can change per message, whether a message can run without the earlier context, and whether earlier tool results are visible to a later turn with another agent. Whether a cron step can delete a chat it opened (Requirement 14.17).
+
+#### Results of session A (2026-12-10, Kiro Crew 0.14.1, macOS arm64, default backend `claude`)
+
+**Live check 1 (task 1.2), tool list part.** `@kirocrew-core` declares 87 tools (`kiro_crew.mcp_core_tool_list._list_tools()`, read without calling any tool). This is the full catalogue: the gateway's per-session tool policy can narrow what a given session receives, which session B checks for `alba-agent`. The brief step has a browser today: `alba-agent` lists all of `@kirocrew-core`, which includes `browser`, so the brief agent holds private data, untrusted content and outbound channels together (the case R1 forbids). The spec-field part of check 1 is still open (session B).
+
+| Tool | Marks |
+|---|---|
+| `spawn_run` | starts session or agent |
+| `spawn_continue` | starts session or agent |
+| `spawn_steer` | starts session or agent |
+| `spawn_release` | writes outside Alba's paths (Crew state) |
+| `spawn_list` | reads data beyond Alba |
+| `spawn_status` | reads data beyond Alba |
+| `spawn_sub_agents` | starts session or agent |
+| `resource_status` | none of these |
+| `memory_recall` | reads data beyond Alba |
+| `learn_add` | writes outside Alba's paths (Crew state) |
+| `learn_list` | reads data beyond Alba |
+| `learn_remove` | writes outside Alba's paths (Crew state) |
+| `learn_update` | writes outside Alba's paths (Crew state) |
+| `session_ledger_read` | reads data beyond Alba |
+| `session_ledger_record` | writes outside Alba's paths (Crew state) |
+| `skill_search` | none of these |
+| `skill_discover` | opens address / outside request |
+| `skill_fetch` | opens address / outside request |
+| `kiro_cli_logs` | reads data beyond Alba |
+| `task_run` | starts session or agent |
+| `wait` | none of these |
+| `mcp_server_wait` | none of these |
+| `route_crew` | starts session or agent |
+| `select_crew` | starts session or agent |
+| `register_hook` | starts session or agent |
+| `autonudge_stop` | none of these |
+| `ask_question` | none of these |
+| `nothing_to_do` | none of these |
+| `monitor_watch` | opens address / outside request |
+| `monitor_inspect` | reads data beyond Alba |
+| `monitor_stop` | none of these |
+| `monitor_start` | starts session or agent |
+| `monitor_update` | starts session or agent |
+| `set_project` | writes outside Alba's paths (Crew state) |
+| `reset_conversation` | writes outside Alba's paths (Crew state) |
+| `chat_tag` | writes outside Alba's paths (Crew state) |
+| `chat_rename` | writes outside Alba's paths (Crew state) |
+| `suggest_followup` | none of these |
+| `send_message` | sends |
+| `send_notification` | writes outside Alba's paths (Crew state) |
+| `dismiss_notification` | writes outside Alba's paths (Crew state) |
+| `delete_message` | sends |
+| `update_message` | sends |
+| `read_slack_profile` | reads data beyond Alba |
+| `read_slack_history` | reads data beyond Alba |
+| `file_send` | sends |
+| `artifact_save` | writes outside Alba's paths (Crew state) |
+| `artifact_get` | reads data beyond Alba |
+| `artifact_update` | writes outside Alba's paths (Crew state) |
+| `artifact_revert` | writes outside Alba's paths (Crew state) |
+| `artifact_list` | reads data beyond Alba |
+| `artifact_versions` | reads data beyond Alba |
+| `artifact_delete` | writes outside Alba's paths (Crew state) |
+| `artifact_get_comments` | reads data beyond Alba |
+| `artifact_post_comment` | sends |
+| `artifact_reply_comment` | sends |
+| `artifact_mark_review` | writes outside Alba's paths (Crew state) |
+| `artifact_delete_comment` | writes outside Alba's paths (Crew state) |
+| `artifact_folder_list` | reads data beyond Alba |
+| `artifact_folder_create` | writes outside Alba's paths (Crew state) |
+| `artifact_folder_rename` | writes outside Alba's paths (Crew state) |
+| `artifact_folder_move` | writes outside Alba's paths (Crew state) |
+| `artifact_folder_delete` | writes outside Alba's paths (Crew state) |
+| `artifact_move` | writes outside Alba's paths (Crew state) |
+| `deploy_artifact` | opens address / outside request |
+| `local_knowledge_search` | reads data beyond Alba |
+| `knowledge_list_sources` | reads data beyond Alba |
+| `knowledge_add_document` | writes outside Alba's paths (Crew state) |
+| `knowledge_dedup` | writes outside Alba's paths (Crew state) |
+| `search_chat_history` | reads data beyond Alba |
+| `get_chat_session` | reads data beyond Alba |
+| `list_sessions` | reads data beyond Alba |
+| `workflow_author` | none of these |
+| `workflow_run` | starts session or agent |
+| `workflow_library_list` | reads data beyond Alba |
+| `workflow_status` | reads data beyond Alba |
+| `workflow_result` | reads data beyond Alba |
+| `workflow_list` | reads data beyond Alba |
+| `workflow_cancel` | none of these |
+| `workflow_rerun_subtree` | starts session or agent |
+| `browser` | opens address / outside request |
+| `request_server` | none of these |
+| `resource_subscribe` | writes outside Alba's paths (Crew state) |
+| `resource_subscriptions` | reads data beyond Alba |
+| `resource_unsubscribe` | writes outside Alba's paths (Crew state) |
+| `aws_access` | none of these |
+| `app_store_search` | opens address / outside request |
+
+**Live check 5 (task 1.6).** Granted scopes, read with Google `tokeninfo` and Slack `auth.test` inside a script that loads the installed backend; no token was printed or written. Every Google grant is read-only and equals `SCOPES` in `backend/server.py`: Gmail `gmail.readonly`, Calendar `calendar.readonly`, Google Chat `chat.messages.readonly` and `chat.spaces.readonly`, plus `openid`, `email`, `userinfo.email` (two Gmail, three Calendar, two Chat accounts). The Slack user token (`xoxp-`) holds only `channels:history`, `channels:read`, `groups:history`, `groups:read`, `im:history`, `im:read`, `mpim:history`, `mpim:read`, `search:read`, `users:read`, `identify`: no write scope. Not covered: one Gmail account whose grant is revoked (HTTP 400), Drive (no account connected). `tokeninfo` does not tell a personal account from a Workspace one, so the result is per account, not per account type.
+
+**Live check 8 (task 1.9).** See "Run identity" above for the mechanism chosen.
 
 ### Disposition of the known limitations
 

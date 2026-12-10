@@ -1,0 +1,346 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "3.1 Test `_verify` and `_guard`: valid signature, stale timestamp, wrong body, Host, Origin, missing Origin.": [
+      {
+        "executionId": "3472ff86-7351-4a59-8f06-5a2e563a8fd0",
+        "chatSessionId": "sess_766bf590-a988-4119-8e40-45f96b31c1fd",
+        "timestamp": 1796934395613
+      },
+      {
+        "executionId": "7e0c1aa5-08eb-46eb-b95a-3479fbefc3ee",
+        "chatSessionId": "sess_766bf590-a988-4119-8e40-45f96b31c1fd",
+        "timestamp": 1796934462990
+      },
+      {
+        "executionId": "7e0c1aa5-08eb-46eb-b95a-3479fbefc3ee",
+        "chatSessionId": "sess_766bf590-a988-4119-8e40-45f96b31c1fd",
+        "timestamp": 1796934591159
+      }
+    ],
+    "3.2 Test the confinement of `folder_read`: path traversal, symlinks, hidden files, files outside enabled folders.": [
+      {
+        "executionId": "3472ff86-7351-4a59-8f06-5a2e563a8fd0",
+        "chatSessionId": "sess_766bf590-a988-4119-8e40-45f96b31c1fd",
+        "timestamp": 1796934396409
+      },
+      {
+        "executionId": "7e0c1aa5-08eb-46eb-b95a-3479fbefc3ee",
+        "chatSessionId": "sess_766bf590-a988-4119-8e40-45f96b31c1fd",
+        "timestamp": 1796934463783
+      },
+      {
+        "executionId": "7e0c1aa5-08eb-46eb-b95a-3479fbefc3ee",
+        "chatSessionId": "sess_766bf590-a988-4119-8e40-45f96b31c1fd",
+        "timestamp": 1796934592648
+      }
+    ],
+    "3.3 Test the error branches of `refresh()`: HTTP error, revoked token, IMAP rejection, network error.": [
+      {
+        "executionId": "3472ff86-7351-4a59-8f06-5a2e563a8fd0",
+        "chatSessionId": "sess_766bf590-a988-4119-8e40-45f96b31c1fd",
+        "timestamp": 1796934397056
+      },
+      {
+        "executionId": "7e0c1aa5-08eb-46eb-b95a-3479fbefc3ee",
+        "chatSessionId": "sess_766bf590-a988-4119-8e40-45f96b31c1fd",
+        "timestamp": 1796934464539
+      },
+      {
+        "executionId": "7e0c1aa5-08eb-46eb-b95a-3479fbefc3ee",
+        "chatSessionId": "sess_766bf590-a988-4119-8e40-45f96b31c1fd",
+        "timestamp": 1796934593203
+      }
+    ],
+    "8.1 Remove `ui/dist/` from `.gitignore` and commit the bundle that matches `app.json`.": [
+      {
+        "executionId": "b98b0a09-2851-44ae-a90b-bd99327f8dbe",
+        "chatSessionId": "claude-code_5546300d-a25d-410b-b75f-43db0ff63075",
+        "timestamp": 1796934349000
+      }
+    ],
+    "8.2 Create `CHANGELOG.md`, newest first, starting at 1.52.1 and 1.52.0, using `git log` for earlier versions.": [
+      {
+        "executionId": "b98b0a09-2851-44ae-a90b-bd99327f8dbe",
+        "chatSessionId": "claude-code_5546300d-a25d-410b-b75f-43db0ff63075",
+        "timestamp": 1796934349001
+      }
+    ],
+    "8.3 Say in `skills/alba/SKILL.md` and `core.md` that the Knowledge export runs right after each brief.": [
+      {
+        "executionId": "b98b0a09-2851-44ae-a90b-bd99327f8dbe",
+        "chatSessionId": "claude-code_5546300d-a25d-410b-b75f-43db0ff63075",
+        "timestamp": 1796934349002
+      }
+    ],
+    "8.4 Add a CI step that runs `vite build` and fails on a build error.": [
+      {
+        "executionId": "b98b0a09-2851-44ae-a90b-bd99327f8dbe",
+        "chatSessionId": "claude-code_5546300d-a25d-410b-b75f-43db0ff63075",
+        "timestamp": 1796934349003
+      }
+    ],
+    "8.5 Keep the GIF in the repository but exclude it from the installed package, or recompress it. Check how the package contents are chosen. [Unconfirmed]": [
+      {
+        "executionId": "b98b0a09-2851-44ae-a90b-bd99327f8dbe",
+        "chatSessionId": "claude-code_5546300d-a25d-410b-b75f-43db0ff63075",
+        "timestamp": 1796934349004
+      }
+    ],
+    "8.6 In `refresh()`, fetch without the shared lock and take it only to merge the result.": [
+      {
+        "executionId": "b98b0a09-2851-44ae-a90b-bd99327f8dbe",
+        "chatSessionId": "claude-code_5546300d-a25d-410b-b75f-43db0ff63075",
+        "timestamp": 1796934349005
+      }
+    ],
+    "8.7 Optional: refresh accounts in parallel with a bounded number of workers and a time limit per account.": [
+      {
+        "executionId": "b98b0a09-2851-44ae-a90b-bd99327f8dbe",
+        "chatSessionId": "claude-code_5546300d-a25d-410b-b75f-43db0ff63075",
+        "timestamp": 1796934349006
+      }
+    ],
+    "8.8 When the wait for fresh sources times out, start the brief anyway, record it in `pipeline.json`, tell the agent to add an `unread` line, and show it on the page. End the tick after a long step.": [
+      {
+        "executionId": "b98b0a09-2851-44ae-a90b-bd99327f8dbe",
+        "chatSessionId": "claude-code_5546300d-a25d-410b-b75f-43db0ff63075",
+        "timestamp": 1796934349007
+      }
+    ],
+    "8.9 Delete `run-request.json` only after `pipeline.json` is saved, and keep the request when the config is unreadable.": [
+      {
+        "executionId": "b98b0a09-2851-44ae-a90b-bd99327f8dbe",
+        "chatSessionId": "claude-code_5546300d-a25d-410b-b75f-43db0ff63075",
+        "timestamp": 1796934349008
+      }
+    ],
+    "8.10 Do not close the day when the sign-in check fails. Retry on the next tick up to a ceiling, and keep a visible failed state.": [
+      {
+        "executionId": "b98b0a09-2851-44ae-a90b-bd99327f8dbe",
+        "chatSessionId": "claude-code_5546300d-a25d-410b-b75f-43db0ff63075",
+        "timestamp": 1796934349009
+      }
+    ],
+    "8.11 Add a signed backend endpoint that updates only the fields a change owns, under the config store's file lock.": [
+      {
+        "executionId": "b98b0a09-2851-44ae-a90b-bd99327f8dbe",
+        "chatSessionId": "claude-code_5546300d-a25d-410b-b75f-43db0ff63075",
+        "timestamp": 1796934349010
+      }
+    ],
+    "8.12 Switch `cfgSave`, `remOp` and `useLangSync` in `ui/src/shared.tsx` to the endpoint.": [
+      {
+        "executionId": "b98b0a09-2851-44ae-a90b-bd99327f8dbe",
+        "chatSessionId": "claude-code_5546300d-a25d-410b-b75f-43db0ff63075",
+        "timestamp": 1796934349011
+      }
+    ],
+    "8.15 Cache the Google access token per account until shortly before it expires.": [
+      {
+        "executionId": "b98b0a09-2851-44ae-a90b-bd99327f8dbe",
+        "chatSessionId": "claude-code_5546300d-a25d-410b-b75f-43db0ff63075",
+        "timestamp": 1796934349012
+      }
+    ],
+    "8.16 Use the six-language strings in `result_page`.": [
+      {
+        "executionId": "b98b0a09-2851-44ae-a90b-bd99327f8dbe",
+        "chatSessionId": "claude-code_5546300d-a25d-410b-b75f-43db0ff63075",
+        "timestamp": 1796934349013
+      }
+    ],
+    "8.17 Add one helper for the app folder and use it everywhere, cron scripts included.": [
+      {
+        "executionId": "b98b0a09-2851-44ae-a90b-bd99327f8dbe",
+        "chatSessionId": "claude-code_5546300d-a25d-410b-b75f-43db0ff63075",
+        "timestamp": 1796934349014
+      }
+    ],
+    "8.18 Report the tool server version from `app.json`, find the pipeline job without parsing `kirocrew cron list` text, and align or document the ports 9100 and 9187.": [
+      {
+        "executionId": "b98b0a09-2851-44ae-a90b-bd99327f8dbe",
+        "chatSessionId": "claude-code_5546300d-a25d-410b-b75f-43db0ff63075",
+        "timestamp": 1796934349015
+      }
+    ],
+    "8.19 Remove the dead YouTrack line and move the mid-file imports to the top of `server.py`.": [
+      {
+        "executionId": "b98b0a09-2851-44ae-a90b-bd99327f8dbe",
+        "chatSessionId": "claude-code_5546300d-a25d-410b-b75f-43db0ff63075",
+        "timestamp": 1796934349016
+      }
+    ],
+    "8.20 List every outside call in the README privacy section: IP lookup, Wikimedia, Google News, Nominatim, each app's API.": [
+      {
+        "executionId": "b98b0a09-2851-44ae-a90b-bd99327f8dbe",
+        "chatSessionId": "claude-code_5546300d-a25d-410b-b75f-43db0ff63075",
+        "timestamp": 1796934349017
+      }
+    ],
+    "8.22 Compute Outlook's \"today\" from local midnight instead of midnight UTC in `outlook_snapshot`.": [
+      {
+        "executionId": "b98b0a09-2851-44ae-a90b-bd99327f8dbe",
+        "chatSessionId": "claude-code_5546300d-a25d-410b-b75f-43db0ff63075",
+        "timestamp": 1796934349018
+      }
+    ],
+    "9.2 Show a notice in the UI when an iCal source is used: recurring events are not expanded. Ship it in release 1.52.2. Expanding `RRULE` and converting `TZID` is a later feature request, with no task.": [
+      {
+        "executionId": "b98b0a09-2851-44ae-a90b-bd99327f8dbe",
+        "chatSessionId": "claude-code_5546300d-a25d-410b-b75f-43db0ff63075",
+        "timestamp": 1796934349019
+      }
+    ],
+    "9.3 Record the Outlook mail classification gap in the README. Building the classification stays open for the owner (recommended: defer).": [
+      {
+        "executionId": "b98b0a09-2851-44ae-a90b-bd99327f8dbe",
+        "chatSessionId": "claude-code_5546300d-a25d-410b-b75f-43db0ff63075",
+        "timestamp": 1796934349020
+      }
+    ],
+    "9.4 Honor the `enabled` flag in the Google and Slack tools and in the periodic refresh. [Recommended answer, owner to confirm]": [
+      {
+        "executionId": "b98b0a09-2851-44ae-a90b-bd99327f8dbe",
+        "chatSessionId": "claude-code_5546300d-a25d-410b-b75f-43db0ff63075",
+        "timestamp": 1796934349021
+      }
+    ],
+    "9.6 Add a Linux job to the CI for the lock, the secret store fallback and the notification code.": [
+      {
+        "executionId": "b98b0a09-2851-44ae-a90b-bd99327f8dbe",
+        "chatSessionId": "claude-code_5546300d-a25d-410b-b75f-43db0ff63075",
+        "timestamp": 1796934349022
+      }
+    ],
+    "3. Tests of limitation 41, written first (brief step 3)": [
+      {
+        "executionId": "7e0c1aa5-08eb-46eb-b95a-3479fbefc3ee",
+        "chatSessionId": "sess_766bf590-a988-4119-8e40-45f96b31c1fd",
+        "timestamp": 1796934593277
+      }
+    ],
+    "4.1 List every file Alba reads or writes and who touches it. Map each to quarantine, trusted or ledger.": [
+      {
+        "executionId": "046850fd-4fb1-4d49-8042-1628ce8f8521",
+        "chatSessionId": "sess_4e2a0483-78b1-4c28-848d-f785b96b8675",
+        "timestamp": 1796935033327
+      },
+      {
+        "executionId": "046850fd-4fb1-4d49-8042-1628ce8f8521",
+        "chatSessionId": "sess_4e2a0483-78b1-4c28-848d-f785b96b8675",
+        "timestamp": 1796935162684
+      }
+    ],
+    "8.13 Apply `redact()` to every text field in `safety.sanitize()`.": [
+      {
+        "executionId": "046850fd-4fb1-4d49-8042-1628ce8f8521",
+        "chatSessionId": "sess_4e2a0483-78b1-4c28-848d-f785b96b8675",
+        "timestamp": 1796935033967
+      },
+      {
+        "executionId": "046850fd-4fb1-4d49-8042-1628ce8f8521",
+        "chatSessionId": "sess_4e2a0483-78b1-4c28-848d-f785b96b8675",
+        "timestamp": 1796935163238
+      }
+    ],
+    "8.14 Answer 400 for a negative or non-numeric `Content-Length` and 413 above the body cap, without reading the body.": [
+      {
+        "executionId": "046850fd-4fb1-4d49-8042-1628ce8f8521",
+        "chatSessionId": "sess_4e2a0483-78b1-4c28-848d-f785b96b8675",
+        "timestamp": 1796935035065
+      },
+      {
+        "executionId": "046850fd-4fb1-4d49-8042-1628ce8f8521",
+        "chatSessionId": "sess_4e2a0483-78b1-4c28-848d-f785b96b8675",
+        "timestamp": 1796935164282
+      }
+    ],
+    "8.24 State one rule in the `alba-bot` prompt and in `skills/alba-connect/SKILL.md`: Google apps are read only through Alba's own Google connection. Remove the Google steps of the browser sign-in from the prompt (the `authuser` pages and the Google sign-in page). Delete the sections \"Reading Gmail from the page\" and \"Reading Google Calendar from the page\" from the skill, and the Google entries of its sign-in example and \"Pages per app\" list.": [
+      {
+        "executionId": "046850fd-4fb1-4d49-8042-1628ce8f8521",
+        "chatSessionId": "sess_4e2a0483-78b1-4c28-848d-f785b96b8675",
+        "timestamp": 1796935036364
+      },
+      {
+        "executionId": "046850fd-4fb1-4d49-8042-1628ce8f8521",
+        "chatSessionId": "sess_4e2a0483-78b1-4c28-848d-f785b96b8675",
+        "timestamp": 1796935166688
+      }
+    ],
+    "8.21 Move the IP lookup to HTTPS or make it optional, and give the Nominatim User-Agent a generic client name with no personal contact. Check Nominatim's policy and the provider's HTTPS support. [Unconfirmed]": [
+      {
+        "executionId": "046850fd-4fb1-4d49-8042-1628ce8f8521",
+        "chatSessionId": "sess_4e2a0483-78b1-4c28-848d-f785b96b8675",
+        "timestamp": 1796935037098
+      },
+      {
+        "executionId": "046850fd-4fb1-4d49-8042-1628ce8f8521",
+        "chatSessionId": "sess_4e2a0483-78b1-4c28-848d-f785b96b8675",
+        "timestamp": 1796935165097
+      }
+    ],
+    "8.23 Show a visible warning on the setup page when secrets are stored in the file fallback (`~/.alba-secrets`) because no system secret store exists. Report the fallback in the status endpoint.": [
+      {
+        "executionId": "046850fd-4fb1-4d49-8042-1628ce8f8521",
+        "chatSessionId": "sess_4e2a0483-78b1-4c28-848d-f785b96b8675",
+        "timestamp": 1796935167469
+      },
+      {
+        "executionId": "046850fd-4fb1-4d49-8042-1628ce8f8521",
+        "chatSessionId": "sess_4e2a0483-78b1-4c28-848d-f785b96b8675",
+        "timestamp": 1796935344346
+      }
+    ],
+    "8.25 Extend the code mask in `backend/safety.py` to codes of value, favoring recall: mask the whole token, accept alphanumeric codes of 6 to 40 characters in groups, look at the line after the label, add labels in the six languages, and add an unlabeled rule for code-shaped tokens in free text that skips identifier fields.": [
+      {
+        "executionId": "046850fd-4fb1-4d49-8042-1628ce8f8521",
+        "chatSessionId": "sess_4e2a0483-78b1-4c28-848d-f785b96b8675",
+        "timestamp": 1796935168470
+      },
+      {
+        "executionId": "046850fd-4fb1-4d49-8042-1628ce8f8521",
+        "chatSessionId": "sess_4e2a0483-78b1-4c28-848d-f785b96b8675",
+        "timestamp": 1796935343669
+      }
+    ],
+    "8. Group A fixes, release 1.52.2, along the way (brief step 8)": [
+      {
+        "executionId": "046850fd-4fb1-4d49-8042-1628ce8f8521",
+        "chatSessionId": "sess_4e2a0483-78b1-4c28-848d-f785b96b8675",
+        "timestamp": 1796935344382
+      }
+    ],
+    "1.1 Write the probe plan for every live check: what will run, which approvals to expect, the order. Give it to the owner and wait for the go-ahead.": [
+      {
+        "executionId": "a4e66fa0-6d91-44d8-834f-b811a7bef1f5",
+        "chatSessionId": "claude-code_5546300d-a25d-410b-b75f-43db0ff63075",
+        "timestamp": 1796935589982
+      },
+      {
+        "executionId": "9525f63e-803e-4178-acbb-5b9185758d30",
+        "chatSessionId": "sess_4e2a0483-78b1-4c28-848d-f785b96b8675",
+        "timestamp": 1796935596117
+      },
+      {
+        "executionId": "9525f63e-803e-4178-acbb-5b9185758d30",
+        "chatSessionId": "sess_4e2a0483-78b1-4c28-848d-f785b96b8675",
+        "timestamp": 1796935598734
+      }
+    ],
+    "1.6 Live check 5: whether the Google sign-in grant and the Slack token are read-only. Compare with the scopes in the code.": [
+      {
+        "executionId": "558a8fcd-fb0e-449e-9282-194da3989f71",
+        "chatSessionId": "claude-code_5546300d-a25d-410b-b75f-43db0ff63075",
+        "timestamp": 1796940116980
+      }
+    ],
+    "1.9 Live check 8: how the run token reaches each tool call (an environment variable of the tool server per session, or an argument).": [
+      {
+        "executionId": "558a8fcd-fb0e-449e-9282-194da3989f71",
+        "chatSessionId": "claude-code_5546300d-a25d-410b-b75f-43db0ff63075",
+        "timestamp": 1796940116980
+      }
+    ]
+  }
+}

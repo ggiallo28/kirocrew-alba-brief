@@ -73,7 +73,7 @@ const KEEP_DAYS = 30
 
 export default function Oggi() {
   const { cfg, saveBrief, loaded } = useConfig()
-  const api = useAppApi() as any
+  const api = useAppApi()
   // Decisioni dell'utente: file dedicato scritto solo dal backend (nessuna gara con l'agente che riscrive config.json)
   const [decided, setDecided] = useState<Record<string, Partial<Task>>>({})
   useEffect(() => {
@@ -86,9 +86,9 @@ export default function Oggi() {
   const notify = useNotify()
   // i voti sulle novità (+1 più così, -1 meno così): il brief successivo li legge per scegliere meglio
   const [votes, setVotes] = useState<Record<string, number>>({})
-  useEffect(() => { api.get('/apps/alba/api/feedback').then((r: any) => setVotes(Object.fromEntries(((r?.votes ?? []) as any[]).map((v) => [v.key, v.vote])))).catch(() => {}) }, [])
+  useEffect(() => { api.get('/apps/alba/api/feedback').then((r: { votes?: { key: string; vote: number }[] }) => setVotes(Object.fromEntries((r?.votes ?? []).map((v) => [v.key, v.vote])))).catch(() => {}) }, [])
   const { t } = useLang()
-  const { openChat } = useChatLauncher() as any
+  const { openChat } = useChatLauncher()
   const brief = cfg.brief
   const [stored] = useFilter()
   const spaces = spacesOf(cfg)
@@ -202,7 +202,7 @@ export default function Oggi() {
         {brief.headline ? <p className="lead">{brief.headline}</p> : null}
 
         {brief.push?.title ? (
-          <div className="sect push fullrow" style={{ '--i': 0 } as any}>
+          <div className="sect push fullrow" style={{ '--i': 0 }}>
             <div className="sec">
               <h2>{t.secPush}</h2>
               <div className="golink">
@@ -257,7 +257,7 @@ export default function Oggi() {
         <div className="cols swap" key={filter}>
         <div>
         {brief.reminders?.length ? (
-          <div className="sect remind" style={{ '--i': 0 } as any}>
+          <div className="sect remind" style={{ '--i': 0 }}>
             <div className="sec"><h2>{t.remTitle}</h2></div>
             {brief.reminders.map((r, n) => (
               <div className="ritem" key={n}>
@@ -275,7 +275,7 @@ export default function Oggi() {
             const age = ageOf(x, today)
             const done = x.status === 'done'
             return (
-              <div key={x.id} className={'todo' + (done ? ' done' : '')} style={{ '--i': n } as any}>
+              <div key={x.id} className={'todo' + (done ? ' done' : '')} style={{ '--i': n }}>
                 <button className={'circle' + (done ? ' on' : '')} onClick={() => (done ? reopen(x) : complete(x))} aria-label={t.done}>
                   {done ? <Check size={14} /> : null}
                 </button>
@@ -331,7 +331,7 @@ export default function Oggi() {
           <div className="sect">
             <div className="sec"><h2>{t.secUpdates}</h2></div>
             {updates.map((u, i) => (
-              <div key={i} className="upd" style={{ '--i': i } as any}>
+              <div key={i} className="upd" style={{ '--i': i }}>
                 <span className="n">{String(i + 1).padStart(2, '0')}</span>
                 <div>
                   <h3>{u.title}{u.tag ? <em className={u.hot ? 'hot' : ''}>{u.tag}</em> : null}<button className="itemchat" title={t.chatAbout} aria-label={t.chatAbout} onClick={() => chatAbout(u.title, u.body, u.source, u.account)}><MessageCircle size={15} /></button></h3>

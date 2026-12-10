@@ -71,7 +71,7 @@ Alba talks only to the services below, and only to read. Nothing is sent to a se
 | GitHub, Notion, Linear, Trello | `api.github.com`, `api.notion.com`, `api.linear.app`, `api.trello.com` | Accounts you connect with a token |
 | YouTrack, Jira, Confluence | the address you enter | Accounts you connect with a token |
 | Web watches | `news.google.com` | A web watch you set up |
-| Your rough location, for the brief's weather and local news | `ip-api.com` (from your IP address), then `nominatim.openstreetmap.org` | At most every 14 days, during the sign-in check |
+| Your rough location, for the brief's weather and local news | `ip-api.com` (from your IP address, over plain HTTP: its free tier has no HTTPS), then `nominatim.openstreetmap.org` | Off unless you set `"ipLookup": true` in Alba's config; then at most every 14 days, during the sign-in check |
 | The painting of the day | `upload.wikimedia.org` | Once per brief, for the card that says the brief is ready |
 | The apps Alba reads in the browser (LinkedIn, Slack, Teams, Discord, Telegram, Notion, Linear, Trello, GitHub, Outlook, Google) | each app's own site, e.g. `www.linkedin.com`, `app.slack.com`, `github.com`, `mail.google.com`, `drive.google.com`, `discord.com`, `web.telegram.org`, `teams.microsoft.com`, `outlook.office.com`, `www.notion.so`, `linear.app`, `trello.com` | The sign-in check and the browser steps, in Kiro Crew's own browser |
 

@@ -91,3 +91,26 @@ def test_injection_phrases_are_flagged():
 
 def test_normal_requests_are_not_flagged():
     assert cf.lint(_brief(updates=[{"title": "Offer", "body": "The supplier asks to send the signed offer by Friday.", "tag": "a"}]), "en", []) == []
+
+
+def test_sanitize_masks_a_secret_in_every_text_field(tmp_path):
+    key = "ghp_" + "a1B2c3D4e5" * 4
+    t = f"see {key} now"
+    brief = {
+        "headline": t, "caption": t, "weekday": t, "dateLabel": t, "timeLabel": t, "generatedAt": t,
+        "push": {"title": t, "body": t, "prompt": t},
+        "updates": [{"id": "u1", "title": t, "tag": t, "body": t, "source": "gmail", "space": t, "account": t}],
+        "todos": [{"id": "t1", "title": t, "body": t}],
+        "unread": [t], "sources": [t],
+        "reminders": [{"text": t, "since": t}],
+    }
+    nb, nt = sf.sanitize(brief, [{"id": "k", "title": t, "body": t}], str(tmp_path))
+    assert key not in json.dumps([nb, nt])
+    assert sf.MASK in nb["headline"] and sf.MASK in nb["push"]["prompt"] and sf.MASK in nb["updates"][0]["body"]
+    assert sf.MASK in nb["reminders"][0]["text"] and sf.MASK in nb["unread"][0] and sf.MASK in nt[0]["title"]
+
+
+def test_sanitize_masks_a_secret_that_a_size_cap_would_cut(tmp_path):
+    key = "ghp_" + "a1B2c3D4e5" * 4
+    nb, _ = sf.sanitize({"caption": "x" * 289 + " " + key}, None, str(tmp_path))
+    assert "ghp_" not in nb["caption"]

@@ -1,6 +1,5 @@
 """9.6: the code that differs per operating system (file lock, secret-store fallback, notifications), run on every CI host."""
 import json
-import multiprocessing as mp
 import os
 import stat
 import sys
@@ -13,24 +12,27 @@ from conftest import load
 store = load("alba_cfgstore_platform", "backend/cfgstore.py")
 
 
-def _bump(path, n):
-    s = load("alba_cfgstore_child", "backend/cfgstore.py")
-    for _ in range(n):
-        s.update(path, lambda c: c.update(n=int(c.get("n", 0)) + 1))
+_BUMP = """
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("cfgstore", sys.argv[1])
+s = importlib.util.module_from_spec(spec); spec.loader.exec_module(s)
+for _ in range(int(sys.argv[3])):
+    s.update(sys.argv[2], lambda c: c.update(n=int(c.get("n", 0)) + 1))
+"""
 
 
-@pytest.mark.skipif(sys.platform.startswith("win"), reason="fork start method")
 def test_the_file_lock_holds_across_processes(tmp_path):
+    # separate Python processes, so it runs the same on Windows (msvcrt) and on macOS and Linux (fcntl)
+    import subprocess
+    from conftest import ROOT
     p = str(tmp_path / "config.json")
-    with open(p, "w") as f:
+    with open(p, "w", encoding="utf-8") as f:
         json.dump({}, f)
-    ctx = mp.get_context("fork")
-    procs = [ctx.Process(target=_bump, args=(p, 25)) for _ in range(4)]
-    for x in procs:
-        x.start()
-    for x in procs:
-        x.join(30)
-    assert json.load(open(p))["n"] == 100
+    mod = os.path.join(ROOT, "backend", "cfgstore.py")
+    procs = [subprocess.Popen([sys.executable, "-c", _BUMP, mod, p, "25"]) for _ in range(4)]
+    assert all(x.wait(60) == 0 for x in procs)
+    with open(p, encoding="utf-8") as f:
+        assert json.load(f)["n"] == 100
 
 
 def test_the_lock_times_out_instead_of_hanging(tmp_path):

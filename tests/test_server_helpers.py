@@ -91,3 +91,27 @@ def test_the_hen_chat_name_is_kept_and_checked(srv, monkeypatch, tmp_path):
     assert srv.chat_slot_load() == {"name": "alba"}   # a refused name does not overwrite the saved one
     (tmp_path / "chat-slot.json").write_text('{"name": "../../etc"}')
     assert srv.chat_slot_load() == {"name": None}   # a tampered file is ignored
+
+
+@pytest.mark.parametrize("raw,expected", [
+    (None, (0, 0)), ("", (0, 0)), ("0", (0, 0)), ("12", (12, 0)), ("65536", (65536, 0)),
+    ("-1", (0, 400)), ("abc", (0, 400)), ("1.5", (0, 400)), ("1e3", (0, 400)), ("+5", (0, 400)),
+    ("65537", (0, 413)), ("99999999999999999999", (0, 413)),
+])
+def test_content_length_is_checked_without_reading_the_body(srv, raw, expected):
+    assert srv._body_length(raw) == expected
+
+
+def test_post_answers_400_and_413_and_never_reads_the_body(srv):
+    class Rfile:
+        def read(self, *a):
+            raise AssertionError("body must not be read")
+
+    for raw, code in (("-5", 400), ("abc", 400), ("70000", 413)):
+        h = srv.H.__new__(srv.H)
+        h.headers = {"Content-Length": raw}
+        h.rfile = Rfile()
+        sent = []
+        h._out = lambda c, o, sent=sent: sent.append(c)
+        h.do_POST()
+        assert sent == [code]

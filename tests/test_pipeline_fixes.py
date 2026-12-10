@@ -26,6 +26,12 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(pl, "_prompt", lambda c: c)
     monkeypatch.setattr(pl, "_nudge", lambda cfg: None)
     monkeypatch.setattr(pl, "_fresh_sources", lambda *a, **k: True)
+    # the pipeline never starts a step after 22:00: pin the clock to the morning so the result does not depend on when the suite runs
+    class Morning(dt.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return dt.datetime.now(tz).replace(hour=10, minute=0)
+    monkeypatch.setattr(pl, "dt", types.SimpleNamespace(datetime=Morning, date=dt.date, timedelta=dt.timedelta))
     sent = []
     ctx = types.SimpleNamespace(open_session=lambda name, agent=None: name, send_to_session=lambda slot, p: sent.append(p), message="")
     return types.SimpleNamespace(base=base, ctx=ctx, sent=sent)

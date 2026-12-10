@@ -29,7 +29,7 @@ export default function Alba() {
   const [stored, setFilter] = useFilter()
   const [dockHover, setDockHover] = useState(false)
   const [adding, setAdding] = useState(false)
-  const api = useAppApi() as any
+  const api = useAppApi()
   // Lo stato "in corso" vive fuori dal componente: cambiando scheda la pagina si rimonta e uno stato locale si perderebbe.
   const [running, setRunningS] = useState<boolean>(() => runActive())
   const [runErr, setRunErr] = useState('')
@@ -208,7 +208,7 @@ export default function Alba() {
     try { localStorage.setItem('alba.seenBrief', gen) } catch { /* ignora */ }
     // solo se è davvero appena arrivato: aprendo la pagina più tardi non si ripropone un brief vecchio.
     // L'avviso vero è la scheda di sistema, in basso a sinistra sopra ogni app: questa finestrella la sostituisce solo se quella è spenta.
-    if (seen && (cfg as any).notifyOs === false && Date.now() - Date.parse(gen) < 6 * 3600000) setToast(gen)
+    if (seen && cfg.notifyOs === false && Date.now() - Date.parse(gen) < 6 * 3600000) setToast(gen)
   }, [gen])
   useEffect(() => {
     if (!toast) return
@@ -268,7 +268,7 @@ export default function Alba() {
         </button>
         <span className="sep" />
         {!edit ? (
-        <button data-all="1" className={'ichip' + (filter === ALL ? ' on' : '')} style={({ '--c': color(ALL), ...(filter === ALL ? { background: color(ALL) } : {}) }) as any} data-tip={t.all} aria-label={t.all} onClick={() => setFilter(ALL)}>
+        <button data-all="1" className={'ichip' + (filter === ALL ? ' on' : '')} style={({ '--c': color(ALL), ...(filter === ALL ? { background: color(ALL) } : {}) })} data-tip={t.all} aria-label={t.all} onClick={() => setFilter(ALL)}>
           <ALL_ICON size={18} />
         </button>
         ) : null}
@@ -279,7 +279,7 @@ export default function Alba() {
               key={sp}
               ref={(el) => { btnRefs.current[sp] = el }}
               className={'ichip' + (filter === sp ? ' on' : '')}
-              style={({ '--c': color(sp), ...(filter === sp ? { background: color(sp) } : { color: color(sp) }), ...slotStyle(i) }) as any}
+              style={({ '--c': color(sp), ...(filter === sp ? { background: color(sp) } : { color: color(sp) }), ...slotStyle(i) })}
               data-tip={sp}
               aria-label={sp}
               onPointerDown={(e) => onPointerDown(e, sp)}
@@ -306,7 +306,7 @@ export default function Alba() {
       }
     >
       <div className="topbar">
-        <div className="banner" style={{ ['--grad' as any]: bannerFor(cfg.brief?.generatedAt) }}>
+        <div className="banner" style={{ ['--grad']: bannerFor(cfg.brief?.generatedAt) }}>
           <div className="bt">
             <Sunrise size={20} />
             <b>Alba</b><small>v{__ALBA_VERSION__}</small>

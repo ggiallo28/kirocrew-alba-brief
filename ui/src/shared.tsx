@@ -1,5 +1,5 @@
 import { useAppApi, useNotify } from '@kirocrew/app-sdk'
-import LU, { Bike, Book, Briefcase, Building2, Calendar, Camera, Car, Cloud, Moon, Palette, Shield, Sun, Wrench, CheckSquare, Code, Coffee, Dumbbell, FileText, Folder, Gamepad2, GitBranch, Globe, GraduationCap, HardDrive, Hash, Heart, Home, Layers, Leaf, Lightbulb, Mail, MessageCircle, Music, Pipette, Plane, Rocket, ShoppingCart, Sparkles, Star, User, Users, Wallet } from 'lucide-react'
+import LU, { type LucideIcon, Bike, Book, Briefcase, Building2, Calendar, Camera, Car, Cloud, Moon, Palette, Shield, Sun, Wrench, CheckSquare, Code, Coffee, Dumbbell, FileText, Folder, Gamepad2, GitBranch, Globe, GraduationCap, HardDrive, Hash, Heart, Home, Layers, Leaf, Lightbulb, Mail, MessageCircle, Music, Pipette, Plane, Rocket, ShoppingCart, Sparkles, Star, User, Users, Wallet } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { GmailLogo, GCalLogo, GDriveLogo, SlackLogo, DiscordLogo, LinkedInLogo, NotionLogo, LinearLogo, GitHubLogo, TelegramLogo, OutlookLogo, TeamsLogo, YouTrackLogo, TrelloLogo } from './brandIcons'
 import { crewLangCode, dict, resolveLang } from './i18n'
@@ -27,7 +27,7 @@ export type Brief = {
   unread?: string[]
   reminders?: { text: string; since?: string }[]
 }
-export type Config = { health?: Record<string, Health>; accounts: Record<string, Account[]>; spaces: string[]; brief?: Brief; tasks?: Task[]; reminders?: Reminder[]; lang?: string; spaceIcons?: Record<string, string>; spaceColors?: Record<string, string>; focus?: Record<string, Record<string, string>>; schedule?: { time: string; days: number[] }; frequency?: Record<string, { mode: 'every' | 'weekly' | 'off'; days?: number[] }>; about?: string; aboutBySpace?: Record<string, string>; location?: { region?: string; country?: string } }
+export type Config = { health?: Record<string, Health>; accounts: Record<string, Account[]>; spaces: string[]; brief?: Brief; tasks?: Task[]; reminders?: Reminder[]; lang?: string; notifyOs?: boolean; spaceIcons?: Record<string, string>; spaceColors?: Record<string, string>; focus?: Record<string, Record<string, string>>; schedule?: { time: string; days: number[] }; frequency?: Record<string, { mode: 'every' | 'weekly' | 'off'; days?: number[] }>; about?: string; aboutBySpace?: Record<string, string>; location?: { region?: string; country?: string } }
 
 // pool di gradienti per il banner e l'hero del brief: uno diverso per ogni brief generato (non per giorno - un brief
 // rigenerato più volte nello stesso giorno ne prende comunque uno nuovo), scelto in modo stabile dal suo generatedAt
@@ -102,7 +102,7 @@ export const PickerIcon = Pipette
 const defaultIcon = (name: string) => (/lavor|work|ufficio|office|azienda|company|trabaj|trabalh|travail|arbeit|bureau|büro/i.test(name) ? 'briefcase' : /person|privat|casa|home|famil|pessoal|maison|zuhause/i.test(name) ? 'user' : 'folder')
 // Altre icone: il modulo lucide dell'host espone tutte le icone dal default export; le chiavi 'lu:Nome' sono quelle scelte dal selettore.
 export const EXTRA_ICONS = 'Anchor Apple Archive Atom Award Baby Backpack Banknote Beaker Beer Bird Bone Bookmark Bot Brain Bug Bus Cake Calculator Candy Carrot Cat ChefHat Church Clapperboard Clock Compass Cookie Cpu Crown Diamond Dna Dog DollarSign Drama Droplet Drum Egg Factory Feather Fish FlaskConical Flag Flame Flower Footprints Gem Gift Glasses Guitar Hammer Hand Headphones Hotel Hourglass IceCream Image Key Landmark Languages Laptop Library LifeBuoy Lock Map MapPin Medal Mic Microscope Mountain Newspaper Paintbrush Paperclip PawPrint Pen Pencil Phone PiggyBank Pill Pizza Plug Popcorn Puzzle Radio Ruler Sailboat Sandwich Scale Scissors Server Ship Shirt ShoppingBag Smile Snowflake Soup Sprout Stethoscope Store Syringe Tag Target Telescope Tent Terminal Ticket Timer Train Trees Trophy Truck Tv Umbrella Utensils Video Waves Wheat Wifi Wind Wine Zap'.split(' ')
-export const luIcon = (name: string): any => (LU as any)?.[name]
+export const luIcon = (name: string): LucideIcon | undefined => LU?.[name]
 export const iconByKey = (key: string): any => ICONS[key] ?? (key.startsWith('lu:') ? luIcon(key.slice(3)) : undefined)
 export const spaceIcon = (cfg: Config, name: string) => iconByKey(cfg.spaceIcons?.[name] ?? defaultIcon(name)) ?? Folder
 
@@ -132,7 +132,7 @@ export function useLang() {
 
 // Writes Crew's language into the file the agent reads, so the brief comes out in the same language.
 export function useLangSync() {
-  const api = useAppApi() as any
+  const api = useAppApi()
   const { code } = useLang()
   useEffect(() => {
     let off = false
@@ -214,7 +214,7 @@ export const ymd = (d = new Date()) => `${d.getFullYear()}-${pad2(d.getMonth() +
 export const addDays = (d: Date, n: number) => { const x = new Date(d); x.setDate(x.getDate() + n); return x }
 
 export function useConfig() {
-  const api = useAppApi() as any
+  const api = useAppApi()
   const notify = useNotify()
   const { t } = useLang()
   const [, tick] = useState(0)

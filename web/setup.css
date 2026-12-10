@@ -57,3 +57,5 @@ ol.sub>li b{color:var(--strong);font-size:14px}ol.sub .sd{margin:2px 0 6px;font-
 .tab{flex:1;padding:8px 10px;border:0;border-radius:10px;background:transparent;color:var(--muted);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
 .tab.on{background:var(--card);color:var(--strong);box-shadow:0 1px 4px rgba(0,0,0,.18)}
 .tabbox[hidden]{display:none}
+
+.warn{margin:0 0 14px;padding:10px 12px;border:1px solid var(--bad);border-radius:8px;color:var(--bad);font-size:13px;font-weight:600}.warn[hidden]{display:none}

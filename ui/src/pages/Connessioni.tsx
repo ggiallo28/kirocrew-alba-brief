@@ -15,10 +15,10 @@ const ALL = '*'
 export default function Connessioni() {
   const { cfg, save, saveTasks, saveBrief, loaded } = useConfig()
   const { t, code, lang } = useLang()
-  const api = useAppApi() as any
-  const { openChat } = useChatLauncher() as any
+  const api = useAppApi()
+  const { openChat } = useChatLauncher()
   // collegamenti veri: il backend di Alba tiene le credenziali nel Portachiavi, qui non restano mai
-  const [links, setLinks] = useState<Record<string, { app: string; url: string; lastSync?: string; count?: number; error?: string }>>({})
+  const [links, setLinks] = useState<Record<string, { app: string; url: string; mode?: string; team?: string | null; lastSync?: string; count?: number; error?: string | null }>>({})
   const [store, setStore] = useState('')
   const [gClientBySpace, setGClientBySpace] = useState<Record<string, boolean>>({})
   const [secrets, setSecrets] = useState<Record<string, boolean>>({})
@@ -185,7 +185,7 @@ export default function Connessioni() {
     const k = id + field + Object.keys(part).join()
     clearTimeout(soon.current[k])
     soon.current[k] = setTimeout(() => {
-      const cur = (cfgRef.current.accounts[app] ?? []).find((x) => x.id === id) as any
+      const cur = (cfgRef.current.accounts[app] ?? []).find((x) => x.id === id)
       if (cur) patchRef.current(app, id, { [field]: { ...FIELD_DEFAULT[field], ...(cur[field] ?? {}), ...part } } as Partial<Account>)
     }, 350)
   }
@@ -326,7 +326,7 @@ export default function Connessioni() {
           const c = color(sp)
           const n = countIn(sp)
           return (
-            <div className="card spacecfg" style={{ '--c': c } as any}>
+            <div className="card spacecfg" style={{ '--c': c }}>
               <div className="head">
                 <div className="tile" style={{ background: c, color: '#fff' }}><I size={22} /></div>
                 <input key={sp} className="renamein" defaultValue={sp} maxLength={40} title={t.renameSpace} aria-label={t.renameSpace} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} onBlur={(e) => renameSpace(sp, e.target.value)} />
@@ -352,7 +352,7 @@ export default function Connessioni() {
                         const quick = (customOn ? QUICK.slice(0, 2) : QUICK).filter((n) => luIcon(n))
                         return (
                           <>
-                            {quick.map((n) => { const Ic = luIcon(n); const on = cur === 'lu:' + n; return (
+                            {quick.map((n) => { const Ic = luIcon(n); if (!Ic) return null; const on = cur === 'lu:' + n; return (
                               <button key={n} title={n} className={'ichip' + (on ? ' on' : '')} style={on ? { background: c } : undefined} onClick={() => save({ ...cfg, spaceIcons: { ...(cfg.spaceIcons ?? {}), [sp]: 'lu:' + n } })}><Ic size={18} /></button>
                             ) })}
                             {Cx ? <button className="ichip on" style={{ background: c }} title={cur.slice(3)} onClick={() => setIconOpen(true)}><Cx size={18} /></button> : null}
@@ -396,7 +396,7 @@ export default function Connessioni() {
                   </div>
                   {(() => {
                     const keys = APPS.filter((a) => (cfg.accounts[a.key] ?? []).some((x) => x.space === sp)).map((a) => a.key)
-                    const cur = keys.includes(fapp) ? fapp : keys[0]
+                    const cur = keys.find((k) => k === fapp) ?? keys[0]
                     if (!cur) return <div className="focus"><span className="flab">{t.focusTitle}</span><small>{t.focusNone}</small></div>
                     const def = focusDefault(cur, code)
                     const custom = cfg.focus?.[sp]?.[cur]
@@ -448,7 +448,7 @@ export default function Connessioni() {
                 const all = cfg.accounts[key] ?? []
                 const list = all.filter((a) => space === ALL || a.space === space)
                 return (
-            <div className={'card' + (list.length ? '' : ' empty') + (list.some((x) => x.id === avOpen || x.id === freqFor || x.id === orgFor || x.id === coFor || x.id === setFor) ? ' up' : '')} key={key} style={{ '--i': n } as any}>
+            <div className={'card' + (list.length ? '' : ' empty') + (list.some((x) => x.id === avOpen || x.id === freqFor || x.id === orgFor || x.id === coFor || x.id === setFor) ? ' up' : '')} key={key} style={{ '--i': n }}>
               <div className="head">
                 <div className="tile" style={{ background: c + '26', color: c }}><Icon size={22} /></div>
                 <div><b>{key === 'folder' ? t.folderName : name}</b><span>{hint}</span>
@@ -465,7 +465,7 @@ export default function Connessioni() {
                   {avOpen === a.id ? (() => { const st0 = stateOf(key, a); const busy = st0.text === t.stBusy || !!working[a.id]; const st = busy ? { ...st0, dot: 'warn' as const, text: t.stBusy, title: undefined, href: undefined } : st0; return (
                     <div className="avpop">
                       <input className="l" style={{ width: '100%', boxSizing: 'border-box', fontWeight: 700, fontSize: 13 }} title={a.label} value={a.label} onChange={(e) => patch(key, a.id, { label: e.target.value })} />
-                      <div className="r">{a.space}{(links[a.id] as any)?.team ? ' · ' + (links[a.id] as any).team : ''}</div>
+                      <div className="r">{a.space}{links[a.id]?.team ? ' · ' + links[a.id].team : ''}</div>
                       <div className={'r ' + (a.enabled ? st.dot : '')}><i />{st.href ? <a href={st.href} target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', textDecoration: 'underline' }}>{st.text}</a> : st.text}</div>
                       {st.title ? <div className="r" style={{ wordBreak: 'break-word' }}>{st.title}</div> : null}
                     </div>
@@ -586,7 +586,7 @@ export default function Connessioni() {
                   </div>
                 </div>
               ))}
-              {key === 'calendar' && list.some((a) => a.enabled && ((links[a.id] as any)?.mode === 'secret' || (secrets[a.id] && !(links[a.id] as any)?.mode))) ? <div className="r icalnote" style={{ fontSize: 11, color: 'var(--muted)', padding: '4px 2px' }}>{t.icalNote}</div> : null}
+              {key === 'calendar' && list.some((a) => a.enabled && (links[a.id]?.mode === 'secret' || (secrets[a.id] && !links[a.id]?.mode))) ? <div className="r icalnote" style={{ fontSize: 11, color: 'var(--muted)', padding: '4px 2px' }}>{t.icalNote}</div> : null}
               {SECRET.includes(key) ? list.filter((a) => secFor[a.id]).map((a) => (
                 <div key={'s' + a.id} className="linkform">
                   <small>{key === 'gmail' ? t.secGmail : t.secCal}</small>
@@ -639,7 +639,7 @@ export default function Connessioni() {
               {collapsed.length ? (
                 <div className="unusedrow">
                   {collapsed.map(({ key, name, color: c, Icon }) => (
-                    <button key={key} type="button" className="unusedchip" title={name} aria-label={name} style={{ '--c': c } as any} onClick={() => expandEmpty(expandedKey(key))}><Icon size={18} /></button>
+                    <button key={key} type="button" className="unusedchip" title={name} aria-label={name} style={{ '--c': c }} onClick={() => expandEmpty(expandedKey(key))}><Icon size={18} /></button>
                   ))}
                 </div>
               ) : null}

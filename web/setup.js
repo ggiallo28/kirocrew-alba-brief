@@ -337,6 +337,8 @@
       var list = document.getElementById('list')
       if (!r.ok) { list.appendChild(el('div', 'card', T.expired)); return }
       if (r.j.lang && L[pick(r.j.lang)]) { LANG = pick(r.j.lang); T = L[LANG]; document.documentElement.lang = LANG; document.getElementById('t-title').textContent = T.title; document.getElementById('t-sub').textContent = T.sub; document.getElementById('t-safe').textContent = T.safe }
+      var warn = document.getElementById('t-warn')
+      if (r.j.storeFallback) { warn.textContent = T.fileStore; warn.hidden = false } else { warn.textContent = ''; warn.hidden = true }
       var googleSpaces = []
       r.j.accounts.forEach(function (a) { if (a.kind === 'google' && googleSpaces.indexOf(a.space) < 0) googleSpaces.push(a.space) })
       googleSpaces.forEach(function (sp) { list.appendChild(prepCard(r.j, sp)) })

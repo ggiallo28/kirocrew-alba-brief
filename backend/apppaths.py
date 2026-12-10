@@ -8,21 +8,36 @@ Cron scripts and other files that are loaded by path import it the same way:
 
     spec = importlib.util.spec_from_file_location("alba_apppaths", "<app>/backend/apppaths.py")
 """
+from __future__ import annotations
+
 import importlib.util
 import json
 import os
 
 APP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # the installed app folder: backend/, crons/, assets/, app.json
-DEFAULT_DATA = os.path.expanduser("~/.kiro/crew/apps/alba/data")
+CREW_APPS = os.path.expanduser("~/.kiro/crew/apps")
+DEFAULT_DATA = os.path.join(CREW_APPS, "alba", "data")
 
 
 def app_dir() -> str:
     return APP
 
 
+def _installed_data(app: str) -> str | None:
+    """<app>/data when the code runs from an app folder that Crew installed (~/.kiro/crew/apps/<name>), so an install
+    under another name (a test copy) never shares Alba's data folder."""
+    try:
+        if os.path.dirname(os.path.realpath(app)) == os.path.realpath(CREW_APPS):
+            return os.path.join(app, "data")
+    except (OSError, ValueError):
+        pass
+    return None
+
+
 def data_dir() -> str:
-    """The data folder: ALBA_DATA_DIR when set (tests, a second install), else Crew's usual place."""
-    return os.environ.get("ALBA_DATA_DIR") or DEFAULT_DATA
+    """The data folder: ALBA_DATA_DIR when set (tests), else the data folder of the installed app this code belongs to,
+    else Crew's usual place for Alba (a checkout outside Crew, run by hand)."""
+    return os.environ.get("ALBA_DATA_DIR") or _installed_data(APP) or DEFAULT_DATA
 
 
 def app_file(*parts: str) -> str:
