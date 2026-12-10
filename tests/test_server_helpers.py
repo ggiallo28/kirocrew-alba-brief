@@ -75,3 +75,19 @@ def test_task_state_keeps_the_archived_flag(srv, monkeypatch, tmp_path):
     assert st["t1"]["archived"] is True and st["t1"]["status"] == "done" and "archived" not in st["t2"]
     srv.task_state_set({"id": "t1", "status": "open"})   # reopening forgets everything, the flag included
     assert "t1" not in srv.task_state_load()
+
+
+def test_the_hen_chat_name_is_kept_and_checked(srv, monkeypatch, tmp_path):
+    # The page reopens the hen's chat by the name saved here, so a reset survives closing and reopening the page.
+    monkeypatch.setattr(srv, "CHAT_SLOT", str(tmp_path / "chat-slot.json"))
+    assert srv.chat_slot_load() == {"name": None}   # nothing saved: the page starts an empty chat, never the fixed old one
+    assert srv.chat_slot_set({"name": "alba-m3k9x2"}) == {"name": "alba-m3k9x2"}
+    assert srv.chat_slot_load() == {"name": "alba-m3k9x2"}
+    srv.chat_slot_set({"name": "alba"})   # the name earlier versions used stays valid
+    assert srv.chat_slot_load() == {"name": "alba"}
+    for bad in ("", "other", "alba-ABC", "alba-../x", "alba-" + "a" * 21, "dashboard:alba", None):
+        with pytest.raises(ValueError):
+            srv.chat_slot_set({"name": bad})
+    assert srv.chat_slot_load() == {"name": "alba"}   # a refused name does not overwrite the saved one
+    (tmp_path / "chat-slot.json").write_text('{"name": "../../etc"}')
+    assert srv.chat_slot_load() == {"name": None}   # a tampered file is ignored

@@ -186,3 +186,83 @@ def add_reminder(data_dir: str, text: str, due: str = "") -> dict:
 
     update(os.path.join(data_dir, "config.json"), apply)
     return r
+
+
+# ---------------------------------------------------------------- changes made on the page
+# The keys the page owns. It never sends the whole file: each change names its fields, and they are applied to the
+# file as it is on disk now, under the lock, so what the agent and the scripts wrote meanwhile stays.
+PAGE_FIELDS = {"accounts", "spaces", "spaceIcons", "spaceColors", "focus", "schedule", "frequency", "about", "aboutBySpace",
+               "brief", "tasks", "lang", "notifyOs"}
+# Account fields that other writers own (the agent's account_verified, the sign-in check): a page change that does not
+# carry them keeps the value on disk.
+ACCOUNT_KEPT = ("verifiedAt",)
+
+
+def _merge_accounts(disk, page):
+    if not isinstance(page, dict):
+        return disk
+    old = {}
+    for lst in (disk or {}).values() if isinstance(disk, dict) else []:
+        for a in lst if isinstance(lst, list) else []:
+            if isinstance(a, dict) and a.get("id"):
+                old[str(a["id"])] = a
+    out = {}
+    for app, lst in page.items():
+        if not isinstance(lst, list):
+            continue
+        new = []
+        for a in lst:
+            if not isinstance(a, dict):
+                continue
+            prev = old.get(str(a.get("id") or ""))
+            a = dict(a)
+            for k in ACCOUNT_KEPT:
+                if k not in a and prev and k in prev:
+                    a[k] = prev[k]
+            new.append(a)
+        out[str(app)] = new
+    return out
+
+
+def apply_page_ops(cfg: dict, ops: list) -> dict:
+    """Apply the page's changes to `cfg` (the file as it is now). Ops:
+    {"op": "set", "fields": {...}}            only keys of PAGE_FIELDS; accounts keep ACCOUNT_KEPT fields
+    {"op": "reminder_add", "reminder": {...}} added unless its id is already there
+    {"op": "reminder_remove", "id": "..."}"""
+    for o in ops or []:
+        if not isinstance(o, dict):
+            raise ValueError("bad op")
+        kind = o.get("op")
+        if kind == "set":
+            fields = o.get("fields")
+            if not isinstance(fields, dict) or not fields:
+                raise ValueError("bad fields")
+            bad = [k for k in fields if k not in PAGE_FIELDS]
+            if bad:
+                raise ValueError("field not allowed: " + ", ".join(sorted(map(str, bad)))[:200])
+            for k, v in fields.items():
+                cfg[k] = _merge_accounts(cfg.get("accounts"), v) if k == "accounts" else v
+        elif kind == "reminder_add":
+            r = o.get("reminder")
+            if not isinstance(r, dict) or not str(r.get("id") or ""):
+                raise ValueError("bad reminder")
+            lst = cfg.get("reminders") if isinstance(cfg.get("reminders"), list) else []
+            if not any(isinstance(x, dict) and x.get("id") == r["id"] for x in lst):
+                lst.append(r)
+            cfg["reminders"] = lst
+        elif kind == "reminder_remove":
+            rid = str(o.get("id") or "")
+            if not rid:
+                raise ValueError("bad id")
+            cfg["reminders"] = [x for x in (cfg.get("reminders") or []) if not (isinstance(x, dict) and x.get("id") == rid)]
+        else:
+            raise ValueError("unknown op")
+    return cfg
+
+
+def page_patch(data_dir: str, ops: list) -> dict:
+    """The page's change, applied under the file lock. Validates every op before anything is written."""
+    if not isinstance(ops, list) or not ops or len(ops) > 50:
+        raise ValueError("bad ops")
+    apply_page_ops({}, json.loads(json.dumps(ops)))   # dry run on an empty file: a bad op fails before the lock is taken
+    return update(os.path.join(data_dir, "config.json"), lambda cfg: apply_page_ops(cfg, ops))

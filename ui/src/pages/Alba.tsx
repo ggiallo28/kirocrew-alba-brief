@@ -33,6 +33,7 @@ export default function Alba() {
   // Lo stato "in corso" vive fuori dal componente: cambiando scheda la pagina si rimonta e uno stato locale si perderebbe.
   const [running, setRunningS] = useState<boolean>(() => runActive())
   const [runErr, setRunErr] = useState('')
+  const [runFlags, setRunFlags] = useState<{ staleSources?: boolean; healthFailed?: boolean }>({})
   const [schedOpen, setSchedOpen] = useState(false)
   const sched = cfg.schedule ?? { time: '08:00', days: [1, 2, 3, 4, 5] }
   const dayName = (d: number) => { try { return new Intl.DateTimeFormat(lang, { weekday: 'short' }).format(new Date(2024, 0, d)) } catch { return String(d) } }
@@ -80,6 +81,7 @@ export default function Alba() {
       try {
         const r = await api.get('/apps/alba/api/run-status')
         if (!alive || !r || !r.known) return
+        setRunFlags({ staleSources: !!r.staleSources, healthFailed: !!r.healthFailed })
         if (r.running) { if (!RUN.since) { RUN.since = Date.now(); RUN.gen = cfg.brief?.generatedAt ?? '' } setRunningS(true) }
         else if (RUN.since && Date.now() - RUN.since > 20000) { clearRun(); setRunningS(false) }
       } catch {}
@@ -311,6 +313,8 @@ export default function Alba() {
             <span className="bs">{t.bannerSub}</span>
             <button className={'tabbtn refresh' + (running ? ' spin' : '')} disabled={running} onClick={runBrief}>{(() => { const R = luIcon('RefreshCw'); return R ? <R size={14} /> : null })()}{running ? t.regenOn : runErr ? t.regenErr : t.regen}</button>
             {runErr ? <span className="bs" style={{ color: '#f87171', fontSize: 11 }}>{runErr}</span> : null}
+            {!running && runFlags.staleSources ? <span className="bs" style={{ color: '#fbbf24', fontSize: 11 }}>{t.staleSources}</span> : null}
+            {!running && runFlags.healthFailed ? <span className="bs" style={{ color: '#f87171', fontSize: 11 }}>{t.healthFailed}</span> : null}
           </div>
           <div className="stats2">
             <button type="button" ref={schedBtnRef} className="st sched" title={t.schedTitle} onClick={openSched}><b>{sched.time}</b> {schedLabel}</button>

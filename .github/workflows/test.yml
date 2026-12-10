@@ -2,7 +2,12 @@ name: test
 on: [push, pull_request]
 jobs:
   python:
-    runs-on: ubuntu-latest
+    # Linux runs the file lock, the secret-store file fallback and the notification code the way a Linux install does
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -10,3 +15,21 @@ jobs:
           python-version: "3.12"
       - run: pip install pytest
       - run: python -m pytest tests -q
+  ui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - run: npm ci
+        working-directory: ui
+      - name: vite build (fails on a build error)
+        run: npx vite build
+        working-directory: ui
+      - name: the committed bundle is the one app.json names
+        run: |
+          entry=$(python3 -c "import json;print(json.load(open('app.json'))['ui']['entry'])")
+          test -f "ui/$entry"

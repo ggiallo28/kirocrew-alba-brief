@@ -20,9 +20,11 @@ type Dict = {
   connTitle: string; connSub: (n: number) => string; all: string; newSpace: string; delSpace: string
   addTo: (s: string) => string; createFirst: string; pause: string; resume: string; remove: string; add: string
   integration: string; page: string; readFail: string; saveFail: string; chatFail: string
+  staleSources: string; healthFailed: string; icalNote: string
   apps: Record<string, string>
   connect: string
   chatReset: string
+  chatResetOld: string
   lnkUrl: string; lnkToken: string; lnkGo: string; lnkOk: string; lnkNo: string; lnkOff: string; lnkSafe: string; lnkSync: string; lnkRO: string; lnkWeak: string; gId: string; gSecret: string; gSign: string; gWait: string; gHow: string; bLogin: string; bMsg: string; stOk: string; stOld: string; stSignin: string; stErr: string; stNever: string; stCheck: string; stCheckMsg: string; stBusy: string; loginHint: string; loginOpen: string; secNo: string; secYes: string; secVerify: string; secCopy: string; secCopied: string; secSafe: string; secGmail: string; secCal: string; secLinkApp: string; secLinkCal: string; secPhGmail: string; secPhCal: string; secSave: string; secAsk: string; secGuide: string; secAskMsg: string; connAll: string; connAllMsg: string; setupReady: string; setupOpen: string; setupCopy: string; setupCopied: string; unitItem: string; unitMail: string; unitEvent: string; unitFile: string; apiOff: string; unitMsg: string; toastTitle: string; toastOpen: string; toastClose: string; toastMore: string; toastUpdates: string; toastTodo: string; toastReminders: string; toastLater: string
   connectMsg: (n: string) => string
   snailLines: string[]; snailReplies: string[]
@@ -55,9 +57,11 @@ const D: Record<Lang, Dict> = {
     addTo: (s) => `Aggiungi a ${s}…`, createFirst: 'Crea prima uno spazio', pause: 'Metti in pausa', resume: 'Riattiva', remove: 'Rimuovi', add: 'Aggiungi',
     integration: 'integrazione', page: 'pagina aperta',
     readFail: 'Non riesco a leggere le connessioni salvate.', saveFail: 'Salvataggio non riuscito.', chatFail: 'Non riesco ad aprire la chat da qui.',
+    staleSources: "Alcune fonti non si sono aggiornate in tempo: il brief potrebbe non essere aggiornato.", healthFailed: "Il controllo degli accessi non è riuscito oggi, dopo più tentativi.", icalNote: "Calendario iCal: gli eventi ricorrenti non vengono espansi, vedi solo la prima occorrenza.",
     apps: { web: "Notizie dal web sui tuoi temi", gmail: 'Posta in arrivo, non letti e con stella', calendar: 'Riunioni e impegni di oggi', drive: 'File modificati di recente', slack: 'Menzioni, DM e canali scelti', discord: 'Letto dalla pagina aperta, senza bot', jira: "Issue assegnate a te", confluence: "Pagine che osservi", folder: "Cerca quello che scrivi nel focus", claudecode: "Riprendi da dove avevi lasciato", kiro: "Riprendi da dove avevi lasciato", googlechat: "Messaggi diretti e tag", linkedin: 'Statistiche e inviti', notion: 'Pagine e aggiornamenti', linear: 'Issue assegnate', trello: 'Schede assegnate e scadenze', outlook: 'Posta Outlook, non letti e riunioni', teams: 'Chat e canali di Teams, menzioni', telegram: 'Messaggi e chat scelte (sola lettura)', youtrack: 'Issue assegnate e in scadenza', github: 'Notifiche e pull request' },
     connect: 'Collega',
     chatReset: 'Nuova conversazione',
+    chatResetOld: 'Ho aperto una conversazione nuova. La vecchia resta nella lista delle chat di Crew, ma non la riapro più.',
     lnkUrl: "Indirizzo (https://nome.youtrack.cloud)",
     lnkToken: "Token permanente",
     lnkGo: "Collega",
@@ -148,9 +152,11 @@ const D: Record<Lang, Dict> = {
     addTo: (s) => `Add to ${s}…`, createFirst: 'Create a space first', pause: 'Pause', resume: 'Resume', remove: 'Remove', add: 'Add',
     integration: 'integration', page: 'open page',
     readFail: 'Could not read the saved connections.', saveFail: 'Saving failed.', chatFail: 'Could not open the chat from here.',
+    staleSources: "Some sources could not be refreshed in time: the brief may not be up to date.", healthFailed: "Today's sign-in check failed, after several tries.", icalNote: "iCal calendar: recurring events are not expanded, only their first occurrence shows.",
     apps: { web: "News from the web on your topics", gmail: 'Inbox, unread and starred', calendar: "Today's meetings and commitments", drive: 'Recently modified files', slack: 'Mentions, DMs and chosen channels', discord: 'Read from the open page, no bot', jira: "Issues assigned to you", confluence: "Pages you watch", folder: "Searches for what you write in focus", claudecode: "Pick up where you left off", kiro: "Pick up where you left off", googlechat: "Direct messages and tags", linkedin: 'Stats and invitations', notion: 'Pages and updates', linear: 'Assigned issues', trello: 'Cards assigned to you and due dates', outlook: 'Outlook mail, unread and meetings', teams: 'Teams chats and channels, mentions', telegram: 'Messages and chosen chats (read-only)', youtrack: 'Assigned and due issues', github: 'Notifications and pull requests' },
     connect: 'Connect',
     chatReset: 'New conversation',
+    chatResetOld: 'I started a new conversation. The old one stays in the Crew chat list, but I will not reopen it.',
     lnkUrl: "Address (https://name.youtrack.cloud)",
     lnkToken: "Permanent token",
     lnkGo: "Connect",
@@ -241,9 +247,11 @@ const D: Record<Lang, Dict> = {
     addTo: (s) => `Añadir a ${s}…`, createFirst: 'Crea primero un espacio', pause: 'Pausar', resume: 'Reanudar', remove: 'Quitar', add: 'Añadir',
     integration: 'integración', page: 'página abierta',
     readFail: 'No puedo leer las conexiones guardadas.', saveFail: 'No se pudo guardar.', chatFail: 'No puedo abrir el chat desde aquí.',
+    staleSources: "Algunas fuentes no se actualizaron a tiempo: el resumen puede no estar al día.", healthFailed: "La comprobación de accesos de hoy falló, tras varios intentos.", icalNote: "Calendario iCal: los eventos periódicos no se expanden, solo se ve la primera vez.",
     apps: { web: "Noticias de la web sobre tus temas", gmail: 'Bandeja de entrada, no leídos y destacados', calendar: 'Reuniones y compromisos de hoy', drive: 'Archivos modificados recientemente', slack: 'Menciones, mensajes directos y canales elegidos', discord: 'Leído desde la página abierta, sin bot', jira: "Incidencias asignadas a ti", confluence: "Páginas que observas", folder: "Busca lo que escribes en el foco", claudecode: "Retoma donde lo dejaste", kiro: "Retoma donde lo dejaste", googlechat: "Mensajes directos y menciones", linkedin: 'Estadísticas e invitaciones', notion: 'Páginas y novedades', linear: 'Incidencias asignadas', trello: 'Tarjetas asignadas y vencimientos', outlook: 'Correo de Outlook, no leídos y reuniones', teams: 'Chats y canales de Teams, menciones', telegram: 'Mensajes y chats elegidos (solo lectura)', youtrack: 'Incidencias asignadas y por vencer', github: 'Notificaciones y pull requests' },
     connect: 'Conectar',
     chatReset: 'Nueva conversación',
+    chatResetOld: 'He abierto una conversación nueva. La anterior sigue en la lista de chats de Crew, pero no la volveré a abrir.',
     lnkUrl: "Dirección (https://nombre.youtrack.cloud)",
     lnkToken: "Token permanente",
     lnkGo: "Conectar",
@@ -334,9 +342,11 @@ const D: Record<Lang, Dict> = {
     addTo: (s) => `Ajouter à ${s}…`, createFirst: "Créez d'abord un espace", pause: 'Mettre en pause', resume: 'Reprendre', remove: 'Retirer', add: 'Ajouter',
     integration: 'intégration', page: 'page ouverte',
     readFail: 'Impossible de lire les connexions enregistrées.', saveFail: "Échec de l'enregistrement.", chatFail: "Impossible d'ouvrir le chat d'ici.",
+    staleSources: "Certaines sources n'ont pas pu être actualisées à temps : le brief n'est peut-être pas à jour.", healthFailed: "La vérification des connexions a échoué aujourd'hui, après plusieurs essais.", icalNote: "Agenda iCal : les événements récurrents ne sont pas développés, seule la première occurrence apparaît.",
     apps: { web: "Actualités du web sur vos sujets", gmail: 'Boîte de réception, non lus et suivis', calendar: "Réunions et engagements d'aujourd'hui", drive: 'Fichiers modifiés récemment', slack: 'Mentions, messages privés et canaux choisis', discord: 'Lu depuis la page ouverte, sans bot', jira: "Tickets qui te sont assignés", confluence: "Pages que tu observes", folder: "Cherche ce que tu écris dans le focus", claudecode: "Reprends où tu en étais", kiro: "Reprends où tu en étais", googlechat: "Messages directs et mentions", linkedin: 'Statistiques et invitations', notion: 'Pages et mises à jour', linear: 'Tickets assignés', trello: 'Cartes assignées et échéances', outlook: 'Courrier Outlook, non lus et réunions', teams: 'Discussions et canaux Teams, mentions', telegram: 'Messages et discussions choisies (lecture seule)', youtrack: 'Tickets assignés et à échéance', github: 'Notifications et pull requests' },
     connect: 'Connecter',
     chatReset: 'Nouvelle conversation',
+    chatResetOld: 'J’ai ouvert une nouvelle conversation. L’ancienne reste dans la liste des chats de Crew, mais je ne la rouvrirai plus.',
     lnkUrl: "Adresse (https://nom.youtrack.cloud)",
     lnkToken: "Jeton permanent",
     lnkGo: "Connecter",
@@ -427,9 +437,11 @@ const D: Record<Lang, Dict> = {
     addTo: (s) => `Zu ${s} hinzufügen…`, createFirst: 'Lege zuerst einen Bereich an', pause: 'Pausieren', resume: 'Fortsetzen', remove: 'Entfernen', add: 'Hinzufügen',
     integration: 'Integration', page: 'offene Seite',
     readFail: 'Gespeicherte Verbindungen konnten nicht gelesen werden.', saveFail: 'Speichern fehlgeschlagen.', chatFail: 'Der Chat kann von hier nicht geöffnet werden.',
+    staleSources: "Einige Quellen konnten nicht rechtzeitig aktualisiert werden: Der Brief ist eventuell nicht aktuell.", healthFailed: "Die Anmeldeprüfung ist heute nach mehreren Versuchen fehlgeschlagen.", icalNote: "iCal-Kalender: Wiederkehrende Termine werden nicht aufgelöst, nur das erste Vorkommen erscheint.",
     apps: { web: "Nachrichten aus dem Web zu deinen Themen", gmail: 'Posteingang, Ungelesenes und Markiertes', calendar: 'Heutige Termine und Verpflichtungen', drive: 'Zuletzt geänderte Dateien', slack: 'Erwähnungen, DMs und gewählte Kanäle', discord: 'Von der offenen Seite gelesen, ohne Bot', jira: "Dir zugewiesene Issues", confluence: "Von dir beobachtete Seiten", folder: "Sucht, was du im Fokus schreibst", claudecode: "Mach dort weiter, wo du aufgehört hast", kiro: "Mach dort weiter, wo du aufgehört hast", googlechat: "Direktnachrichten und Erwähnungen", linkedin: 'Statistiken und Einladungen', notion: 'Seiten und Änderungen', linear: 'Zugewiesene Issues', trello: 'Zugewiesene Karten und Fristen', outlook: 'Outlook-Mails, Ungelesenes und Termine', teams: 'Teams-Chats und -Kanäle, Erwähnungen', telegram: 'Nachrichten und gewählte Chats (nur lesen)', youtrack: 'Zugewiesene und fällige Tickets', github: 'Benachrichtigungen und Pull Requests' },
     connect: 'Verbinden',
     chatReset: 'Neues Gespräch',
+    chatResetOld: 'Ich habe ein neues Gespräch begonnen. Das alte bleibt in der Chatliste von Crew, aber ich öffne es nicht mehr.',
     lnkUrl: "Adresse (https://name.youtrack.cloud)",
     lnkToken: "Permanentes Token",
     lnkGo: "Verbinden",
@@ -520,9 +532,11 @@ const D: Record<Lang, Dict> = {
     addTo: (s) => `Adicionar a ${s}…`, createFirst: 'Crie primeiro um espaço', pause: 'Pausar', resume: 'Retomar', remove: 'Remover', add: 'Adicionar',
     integration: 'integração', page: 'página aberta',
     readFail: 'Não consigo ler as conexões salvas.', saveFail: 'Falha ao salvar.', chatFail: 'Não consigo abrir o chat daqui.',
+    staleSources: "Algumas fontes não foram atualizadas a tempo: o resumo pode não estar em dia.", healthFailed: "A verificação de acessos de hoje falhou, depois de várias tentativas.", icalNote: "Calendário iCal: eventos recorrentes não são expandidos, só aparece a primeira ocorrência.",
     apps: { web: "Notícias da web sobre os seus temas", gmail: 'Caixa de entrada, não lidos e com estrela', calendar: 'Reuniões e compromissos de hoje', drive: 'Arquivos modificados recentemente', slack: 'Menções, DMs e canais escolhidos', discord: 'Lido da página aberta, sem bot', jira: "Issues atribuídas a você", confluence: "Páginas que você observa", folder: "Procura o que você escreve no foco", claudecode: "Retome de onde parou", kiro: "Retome de onde parou", googlechat: "Mensagens diretas e marcações", linkedin: 'Estatísticas e convites', notion: 'Páginas e atualizações', linear: 'Issues atribuídas', trello: 'Cartões atribuídos e prazos', outlook: 'E-mails do Outlook, não lidos e reuniões', teams: 'Chats e canais do Teams, menções', telegram: 'Mensagens e chats escolhidos (somente leitura)', youtrack: 'Issues atribuídas e com prazo', github: 'Notificações e pull requests' },
     connect: 'Conectar',
     chatReset: 'Nova conversa',
+    chatResetOld: 'Abri uma conversa nova. A antiga continua na lista de chats do Crew, mas não vou reabri-la.',
     lnkUrl: "Endereço (https://nome.youtrack.cloud)",
     lnkToken: "Token permanente",
     lnkGo: "Conectar",

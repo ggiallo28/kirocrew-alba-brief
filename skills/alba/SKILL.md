@@ -14,7 +14,7 @@ Goal: what the user needs to know and do today, on one page, without opening any
 
 
 ## Learn from past briefs (Knowledge)
-Alba's briefs, open tasks and reminders are exported every weekday at 8:30 into Crew's Knowledge, source "Alba" (namespace "Alba"). **Before writing the brief**, call `local_knowledge_search` with `namespace: "Alba"` (a query such as "open tasks and recent briefs") and use what you find to: not repeat news already told unless it changed or is still open; follow up on tasks that stayed open; notice trends (what keeps coming back, what the user usually ignores); write one short sentence on what changed since the last brief. If the search returns nothing, just write the brief. Never copy old briefs into the new one.
+Alba's briefs, open tasks and reminders are exported into Crew's Knowledge right after each brief, source "Alba" (namespace "Alba"). **Before writing the brief**, call `local_knowledge_search` with `namespace: "Alba"` (a query such as "open tasks and recent briefs") and use what you find to: not repeat news already told unless it changed or is still open; follow up on tasks that stayed open; notice trends (what keeps coming back, what the user usually ignores); write one short sentence on what changed since the last brief. If the search returns nothing, just write the brief. Never copy old briefs into the new one.
 
 ## Learn from the user's votes
 On the page the user can mark an update with a thumb up (more like this) or a thumb down (less like this). The votes are in `~/.kiro/crew/apps/alba/data/feedback.json`: `{ "votes": [ { "vote": 1 | -1, "at": "YYYY-MM-DD", "title", "tag", "source", "space" } ] }`, oldest first. **Read it before choosing the updates** (a missing file means no votes yet).

@@ -9,25 +9,41 @@
 """
 from __future__ import annotations
 
+import base64
+import datetime as _dt
+import email.header
+import fnmatch
+import glob
 import hashlib
 import hmac
+import html as _h
+import imaplib
 import json
 import os
 import re
+import secrets as _secrets
+import shutil
+import ssl
 import subprocess
+import sys
 import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor, wait as _fwait
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import apppaths
 import connectors as C
 import safety
 
-PORT = int(os.environ.get("PORT", 9100))
+# The port Crew gives the backend (app.json "backend.port"); the same default as app.json and the MCP server, for a run by hand.
+PORT = int(os.environ.get("PORT", 9187))
 SECRET = os.environ.get("KIROCREW_PROXY_SECRET", "")
-DATA = os.environ.get("ALBA_DATA_DIR") or os.path.expanduser("~/.kiro/crew/apps/alba/data")
+DATA = apppaths.data_dir()
+APP_DIR = apppaths.app_dir()
 CONN = os.path.join(DATA, "connections.json")  # accountId -> {app, url}: no secrets
 LOCK = threading.Lock()
 REFRESH_EVERY = 30 * 60
@@ -43,12 +59,7 @@ def _json_load(path, default):
 
 def _cfg():
     """Alba's cfgstore module (locked, merge-on-write access to config.json)."""
-    import importlib.util
-    here = os.path.dirname(os.path.abspath(__file__))
-    spec = importlib.util.spec_from_file_location("alba_cfgstore", os.path.join(here, "cfgstore.py"))
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+    return apppaths.load_module("alba_cfgstore", "backend", "cfgstore.py")
 
 
 def _json_save(path, obj):
@@ -60,9 +71,6 @@ def _json_save(path, obj):
 
 
 # ---------- Secret store (the OS keeps the credentials, never a file the agent can read) ----------
-import shutil
-import sys
-
 PLAT = "mac" if sys.platform == "darwin" else "win" if sys.platform.startswith("win") else "linux"
 _PS = ("[void][Windows.Security.Credentials.PasswordVault,Windows.Security.Credentials,ContentType=WindowsRuntime];"
        "$v=New-Object Windows.Security.Credentials.PasswordVault;")
@@ -154,8 +162,6 @@ def secret_del(app: str, acc: str) -> None:
 # ---------- YouTrack (read only) ----------
 def _norm_url(u: str) -> str:
     u = (u or "").strip().rstrip("/")
-    if u.endswith("/youtrack") is False and False:
-        pass
     p = urllib.parse.urlparse(u)
     if p.scheme != "https" or not p.netloc or not re.fullmatch(r"[A-Za-z0-9.\-:]+", p.netloc):
         raise ValueError("L'indirizzo deve essere https://nome.youtrack.cloud")
@@ -209,8 +215,7 @@ def _norm_jira_url(u: str) -> str:
 
 def _jira_get(base: str, secret: str, path: str, params: dict | None = None):
     s = json.loads(secret)
-    import base64 as _b64
-    auth = _b64.b64encode(f"{s['email']}:{s['token']}".encode()).decode()
+    auth = base64.b64encode(f"{s['email']}:{s['token']}".encode()).decode()
     q = "?" + urllib.parse.urlencode(params) if params else ""
     req = urllib.request.Request(base + path + q, headers={"Authorization": f"Basic {auth}", "Accept": "application/json"})
     with urllib.request.urlopen(req, timeout=20) as r:
@@ -256,9 +261,6 @@ def confluence_snapshot(base: str, secret: str) -> list[dict]:
 
 
 # ---------- Gmail (read only, OAuth with the user's own Google client) ----------
-import base64
-import secrets as _secrets
-
 GOOGLE_AUTH = "https://accounts.google.com/o/oauth2/v2/auth"
 GOOGLE_TOKEN = "https://oauth2.googleapis.com/token"
 GMAIL = "https://gmail.googleapis.com/gmail/v1/users/me"
@@ -335,7 +337,17 @@ def _gget(access: str, path: str, params: dict | None = None):
         return json.loads(r.read().decode("utf-8"))
 
 
+_ACCESS: dict[tuple[str, str], tuple[str, float]] = {}   # (account, app) -> (access token, expires at), in memory only
+_ACCESS_LOCK = threading.Lock()
+ACCESS_MARGIN = 120   # seconds before expiry when a cached token is no longer handed out
+
+
 def _access(acc: str, app: str) -> str:
+    """A Google access token for the account, reused until shortly before it expires (one token request per hour, not per call)."""
+    with _ACCESS_LOCK:
+        hit = _ACCESS.get((acc, app))
+        if hit and hit[1] - ACCESS_MARGIN > time.time():
+            return hit[0]
     _, _a = _alba_account(acc)
     cl = google_client((_a or {}).get("space", ""))
     rt = secret_get(app, acc)
@@ -346,7 +358,21 @@ def _access(acc: str, app: str) -> str:
     if new_rt and new_rt != rt:
         # Google can rotate the refresh token on a refresh call: keep using the old one and it eventually stops working
         secret_put(app, acc, new_rt)
+    try:
+        ttl = float(tok.get("expires_in") or 0)
+    except (TypeError, ValueError):
+        ttl = 0
+    if ttl > ACCESS_MARGIN:
+        with _ACCESS_LOCK:
+            _ACCESS[(acc, app)] = (tok["access_token"], time.time() + ttl)
     return tok["access_token"]
+
+
+def _access_forget(acc: str) -> None:
+    """Drop the cached tokens of an account (disconnected, or its grant was refused)."""
+    with _ACCESS_LOCK:
+        for k in [k for k in _ACCESS if k[0] == acc]:
+            _ACCESS.pop(k, None)
 
 
 def _gapi(access: str, url: str, params: dict | None = None):
@@ -471,11 +497,6 @@ def gmail_snapshot(acc: str, email: str) -> list[dict]:
 
 
 # ---------- Secret-based sources: Gmail (IMAP app password) and Google Calendar (secret iCal address) ----------
-import datetime as _dt
-import email.header
-import imaplib
-import ssl
-
 SECRET_APPS = {"gmail", "calendar"}
 
 
@@ -637,19 +658,19 @@ def error_text(msg: str, lang: str) -> str:
 
 
 _RESULT_T = {
-    "it": ("Collegato", "Collegamento non riuscito", "Alba legge ora {name} di <b>{who}</b>, in sola lettura.", "Torna alla pagina di Alba", "il tuo account", "Errore imprevisto: riprova dalla pagina di Alba."),
-    "en": ("Connected", "Connection failed", "Alba now reads {name} of <b>{who}</b>, read-only.", "Back to the Alba page", "your account", "Unexpected error: try again from the Alba page."),
-    "es": ("Conectado", "No se pudo conectar", "Alba ahora lee {name} de <b>{who}</b>, en solo lectura.", "Volver a la página de Alba", "tu cuenta", "Error inesperado: inténtalo de nuevo desde la página de Alba."),
-    "fr": ("Connecté", "Connexion impossible", "Alba lit maintenant {name} de <b>{who}</b>, en lecture seule.", "Retour à la page d’Alba", "votre compte", "Erreur inattendue : réessayez depuis la page d’Alba."),
-    "de": ("Verbunden", "Verbindung fehlgeschlagen", "Alba liest jetzt {name} von <b>{who}</b>, nur lesend.", "Zurück zur Alba-Seite", "dein Konto", "Unerwarteter Fehler: Versuche es erneut über die Alba-Seite."),
-    "pt": ("Conectado", "Não foi possível conectar", "A Alba lê agora {name} de <b>{who}</b>, só em leitura.", "Voltar à página da Alba", "a sua conta", "Erro inesperado: tente de novo a partir da página da Alba."),
+    "it": ("Collegato", "Collegamento non riuscito", "Alba legge ora {name} di <b>{who}</b>, in sola lettura.", "Torna alla pagina di Alba", "il tuo account", "Errore imprevisto: riprova dalla pagina di Alba.", "Puoi chiudere questa scheda quando vuoi."),
+    "en": ("Connected", "Connection failed", "Alba now reads {name} of <b>{who}</b>, read-only.", "Back to the Alba page", "your account", "Unexpected error: try again from the Alba page.", "You can close this tab whenever you like."),
+    "es": ("Conectado", "No se pudo conectar", "Alba ahora lee {name} de <b>{who}</b>, en solo lectura.", "Volver a la página de Alba", "tu cuenta", "Error inesperado: inténtalo de nuevo desde la página de Alba.", "Puedes cerrar esta pestaña cuando quieras."),
+    "fr": ("Connecté", "Connexion impossible", "Alba lit maintenant {name} de <b>{who}</b>, en lecture seule.", "Retour à la page d’Alba", "votre compte", "Erreur inattendue : réessayez depuis la page d’Alba.", "Vous pouvez fermer cet onglet quand vous voulez."),
+    "de": ("Verbunden", "Verbindung fehlgeschlagen", "Alba liest jetzt {name} von <b>{who}</b>, nur lesend.", "Zurück zur Alba-Seite", "dein Konto", "Unerwarteter Fehler: Versuche es erneut über die Alba-Seite.", "Du kannst diesen Tab jederzeit schließen."),
+    "pt": ("Conectado", "Não foi possível conectar", "A Alba lê agora {name} de <b>{who}</b>, só em leitura.", "Voltar à página da Alba", "a sua conta", "Erro inesperado: tente de novo a partir da página da Alba.", "Pode fechar este separador quando quiser."),
 }
 
 
 def result_page(ok: bool, who: str, tok: str, app: str = "", lang: str = "en") -> str:
-    import html as _h
     names = {"gmail": "Gmail", "calendar": "Google Calendar", "drive": "Google Drive"}
-    T = _RESULT_T.get(lang) or _RESULT_T["en"]
+    lang = lang if lang in _RESULT_T else "en"
+    T = _RESULT_T[lang]
     title = T[0] if ok else T[1]
     msg = (T[2].replace("{name}", names.get(app, T[4])).replace("{who}", _h.escape(who)) if ok else _h.escape(who))
     back = f'<a class="btn primary" href="/setup/?t={_h.escape(urllib.parse.quote(tok))}">{T[3]}</a>' if tok and _setup_session(tok) else ""
@@ -658,7 +679,7 @@ def result_page(ok: bool, who: str, tok: str, app: str = "", lang: str = "en") -
     return f'''<!doctype html><html lang="{lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">
 <title>Alba · {title}</title><link rel="icon" type="image/svg+xml" href="/setup/favicon.svg"><link rel="stylesheet" href="/setup/setup.css">
 <style>.done{{display:grid;justify-items:center;text-align:center;gap:10px;padding:34px 22px}}.badge{{width:72px;height:72px;border-radius:50%;display:grid;place-items:center;color:#fff;background:{'linear-gradient(135deg,#10b981,#34d399)' if ok else 'linear-gradient(135deg,#ef4444,#f87171)'};box-shadow:0 12px 34px {'rgba(16,185,129,.35)' if ok else 'rgba(239,68,68,.35)'}}}.done h2{{margin:6px 0 0;font-size:24px;color:var(--strong);letter-spacing:-.02em}}.done p{{margin:0;color:var(--text);max-width:440px}}.done .row{{justify-content:center;margin-top:12px}}</style></head>
-<body><div class="wrap"><header class="banner"><svg class="sun" viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v3M4.9 7.9l2.1 2.1M19.1 7.9 17 10M2 18h20M7 18a5 5 0 0 1 10 0"/></svg><div><div class="brand">Alba</div><h1>{title}</h1></div><p>Puoi chiudere questa scheda quando vuoi.</p></header>
+<body><div class="wrap"><header class="banner"><svg class="sun" viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v3M4.9 7.9l2.1 2.1M19.1 7.9 17 10M2 18h20M7 18a5 5 0 0 1 10 0"/></svg><div><div class="brand">Alba</div><h1>{title}</h1></div><p>{T[6]}</p></header>
 <main><section class="card done"><div class="badge">{icon}</div><h2>{title}</h2><p>{msg}</p><div class="row">{back}</div></section></main></div></body></html>'''
 
 
@@ -679,8 +700,32 @@ LOGIN_URLS = {
 }
 
 
+CREW_CRONS = os.path.expanduser("~/.kiro/crew/crons.json")
+PIPELINE_JOB = "alba/alba-run"
+
+
+def pipeline_job_id(exe: str = "") -> str:
+    """Id of the pipeline job. Read from Crew's own job list ({"jobs": [{"id", "name"}, ...]}), and only when that file
+    is missing or unreadable from the text of `kirocrew cron list`."""
+    d = _json_load(CREW_CRONS, None)
+    jobs = d.get("jobs") if isinstance(d, dict) else d if isinstance(d, list) else None
+    if isinstance(jobs, list):
+        for j in jobs:
+            if isinstance(j, dict) and j.get("name") == PIPELINE_JOB and re.fullmatch(r"[0-9A-Za-z_-]{1,64}", str(j.get("id") or "")):
+                return str(j["id"])
+        return ""
+    if not exe:
+        return ""
+    try:
+        r = subprocess.run([exe, "cron", "list"], capture_output=True, text=True, timeout=30)
+    except Exception:
+        return ""
+    m = re.search(r"([0-9a-f]{8})\s+" + re.escape(PIPELINE_JOB) + r"\b", r.stdout or "")
+    return m.group(1) if m else ""
+
+
 def run_brief(steps=None) -> tuple[int, dict]:
-    """Ask the pipeline (the app's only scheduled job) to rebuild the brief now."""
+    """Ask the pipeline (the app's only scheduled job) to run again now. With no steps this is the daily run again: the Slackbot recap, the brief and the export (the sign-in check and LinkedIn keep their own schedule)."""
     def log(msg):
         try:
             with open(os.path.join(DATA, "logs", "backend.log"), "a", encoding="utf-8") as f:
@@ -690,13 +735,12 @@ def run_brief(steps=None) -> tuple[int, dict]:
     exe = shutil.which("kirocrew") or os.path.expanduser("~/.local/bin/kirocrew")
     try:
         with open(os.path.join(DATA, "run-request.json"), "w", encoding="utf-8") as f:
-            json.dump({"force": [x for x in (steps or ["brief"]) if x in ("health", "linkedin", "brief", "knowledge")], "ts": time.time()}, f)
-        r = subprocess.run([exe, "cron", "list"], capture_output=True, text=True, timeout=30)
-        m = re.search(r"([0-9a-f]{8})\s+alba/alba-run\b", r.stdout)
-        if not m:
-            log("job not found rc=%s err=%s" % (r.returncode, r.stderr[-200:]))
+            json.dump({"force": [x for x in (steps or ["slackbot", "brief", "knowledge"]) if x in ("health", "linkedin", "slackbot", "brief", "knowledge")], "ts": time.time()}, f)
+        job = pipeline_job_id(exe)
+        if not job:
+            log("job not found")
             return 200, {"ok": False, "error": "job not found"}
-        t = subprocess.run([exe, "cron", "trigger", m.group(1)], capture_output=True, text=True, timeout=30)
+        t = subprocess.run([exe, "cron", "trigger", job], capture_output=True, text=True, timeout=30)
         log("trigger rc=%s %s %s" % (t.returncode, t.stdout[-200:], t.stderr[-200:]))
         if t.returncode != 0:
             return 200, {"ok": False, "error": (t.stderr or t.stdout)[-160:]}
@@ -724,8 +768,21 @@ def run_status() -> dict:
             # the brief is finished as soon as its output changed, without waiting for the next pipeline tick
             if sid == "brief" and gen and gen != s.get("before"):
                 continue
-            return {"known": True, "running": True, "step": sid}
-    return {"known": True, "running": bool(pending)}
+            return {"known": True, "running": True, "step": sid, **_run_flags(st)}
+    return {"known": True, "running": bool(pending), **_run_flags(st)}
+
+
+def _run_flags(st: dict) -> dict:
+    """What the page shows next to the brief: the current brief was written from sources that could not all be refreshed,
+    and the sign-in check that kept failing today (after its retries)."""
+    steps = st.get("steps") or {}
+    b, h = steps.get("brief") or {}, steps.get("health") or {}
+    out = {}
+    if b.get("staleSources"):
+        out["staleSources"] = True
+    if h.get("status") == "failed" and h.get("gaveUp") and h.get("day") == time.strftime("%Y-%m-%d"):
+        out["healthFailed"] = True
+    return out
 
 
 def open_crew(tok: str, acc: str) -> tuple[int, dict]:
@@ -1007,7 +1064,7 @@ def _slack_accounts(who: str = "") -> list[tuple[str, dict]]:
         if c.get("app") != "slack":
             continue
         _, a = _alba_account(acc)
-        if a and (not who or who.lower() in (a.get("label", "") + " " + a.get("space", "")).lower()):
+        if a and a.get("enabled") and (not who or who.lower() in (a.get("label", "") + " " + a.get("space", "")).lower()):
             res.append((acc, a))
     return res
 
@@ -1040,7 +1097,7 @@ def _g_accounts(app: str, who: str = "") -> list[tuple[str, dict]]:
         if c.get("app") != app or c.get("mode") != "oauth":
             continue
         a_app, a = _alba_account(acc)
-        if not a:
+        if not a or not a.get("enabled"):   # a paused account is neither refreshed nor queried
             continue
         w = (who or "").lower().strip()
         if w and w not in (a.get("label", "") + " " + a.get("space", "")).lower():
@@ -1094,7 +1151,6 @@ def _folder_roots(who: str = "") -> list[dict]:
 def _pattern_ok(rel: str, include: list, exclude: list) -> bool:
     """The user's include / exclude patterns for a folder (shell-style: *.md, notes/*, *draft*), matched on the
     path inside the folder and on the file name. No include list means everything is in."""
-    import fnmatch
     rel = rel.replace(os.sep, "/")
     name = rel.rsplit("/", 1)[-1]
     hit = lambda pats: any(fnmatch.fnmatch(rel.lower(), p.lower()) or fnmatch.fnmatch(name.lower(), p.lower()) or fnmatch.fnmatch(rel.lower(), p.lower().rstrip("/") + "/*") or p.lower().strip("/") in rel.lower().split("/")[:-1] for p in pats)
@@ -1237,7 +1293,6 @@ def _web_domain(s: str) -> str:
 
 
 def _web_fetch_feed(url: str, lim: int) -> list[dict]:
-    import xml.etree.ElementTree as ET
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (alba-brief)", "Accept": "application/rss+xml, application/atom+xml, application/xml, text/xml"})
     with urllib.request.urlopen(req, timeout=12) as r:
         raw = r.read(1_500_000)
@@ -1354,7 +1409,7 @@ def mcp_call(tool: str, args: dict) -> dict:
         out = []
         for acc, c in conns.items():
             _, a = _alba_account(acc)
-            if a:
+            if a and a.get("enabled"):
                 out.append({"app": c.get("app"), "account": a.get("label"), "profile": a.get("space"), "connected": not c.get("lastError"), "lastSync": c.get("lastSync"), "error": c.get("lastError")})
         return {"accounts": out}
     if tool == "gmail_search":
@@ -1454,12 +1509,7 @@ def mcp_call(tool: str, args: dict) -> dict:
     if tool == "web_news":
         return _web_tool(args, who)
     if tool == "check_brief_format":
-        import importlib.util
-        app_dir = os.path.dirname(DATA)
-        script_path = os.path.join(app_dir, "skills", "alba", "scripts", "check_format.py")
-        spec = importlib.util.spec_from_file_location("alba_check_format", script_path)
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
+        mod = apppaths.load_module("alba_check_format", "skills", "alba", "scripts", "check_format.py")
         store = _cfg()
         store.ensure_out(DATA)
         committed = store.commit_output(DATA)   # the agent writes brief-out.json: merged here into the current config.json
@@ -1535,7 +1585,7 @@ def _toast_bin(build: bool = True) -> str | None:
     """Path of the floating 'brief is ready' card for macOS, built once from tools/alba_toast.swift."""
     if PLAT != "mac":
         return None
-    src = os.path.join(os.path.dirname(DATA), "tools", "alba_toast.swift")
+    src = os.path.join(APP_DIR, "tools", "alba_toast.swift")
     try:
         with open(src, "rb") as f:
             tag = hashlib.sha1(f.read()).hexdigest()[:10]
@@ -1563,7 +1613,7 @@ def _toast_bin(build: bool = True) -> str | None:
 def _hero_image(generated_at: str) -> str:
     """Local copy of the painting the page shows for this brief (same list, same pick as the page), or "" when it cannot be had."""
     try:
-        pool = _json_load(os.path.join(os.path.dirname(DATA), "assets", "hero-images.json"), [])
+        pool = _json_load(os.path.join(APP_DIR, "assets", "hero-images.json"), [])
         if not pool or not generated_at:
             return ""
         h = 0
@@ -1599,7 +1649,7 @@ def notify_brief(kicker: str, when: str, headline: str, counts: str, fallback_bo
     try:
         exe = _toast_bin()
         if exe:
-            icon = os.path.join(os.path.dirname(DATA), "assets", "icon.png")
+            icon = os.path.join(APP_DIR, "assets", "icon.png")
             subprocess.Popen([exe, kicker, when, headline, counts, icon, "KiroCrew", "10", _hero_image(generated_at), day],
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
             return
@@ -1660,78 +1710,156 @@ def _alba_account(acc_id: str):
     return None, None
 
 
-def refresh(acc_id: str) -> dict:
+_ACC_LOCKS: dict[str, threading.Lock] = {}
+
+
+def _acc_lock(acc_id: str) -> threading.Lock:
+    """One refresh of a given account at a time. It is not the shared LOCK: votes, task decisions and setup saves never wait for a fetch."""
+    with LOCK:
+        return _ACC_LOCKS.setdefault(acc_id, threading.Lock())
+
+
+def _fetch(c: dict, a: dict, acc_id: str, token: str) -> list:
+    """Read the account over the network. Holds no lock."""
+    if c["app"] == "slack":
+        return slack_snapshot(acc_id)
+    if c.get("mode") == "oauth" and c["app"] == "calendar":
+        return calendar_api_snapshot(acc_id)
+    if c.get("mode") == "oauth" and c["app"] == "drive":
+        return drive_snapshot(acc_id)
+    if c.get("mode") == "oauth" and c["app"] == "googlechat":
+        return googlechat_snapshot(acc_id)
+    if c.get("mode") == "oauth" and c["app"] == "gmail":
+        return gmail_snapshot(acc_id, c.get("email") or a.get("label"))
+    if c.get("mode") == "secret" and c["app"] == "gmail":
+        return gmail_imap_snapshot(a.get("label", ""), token)
+    if c.get("mode") == "secret" and c["app"] == "calendar":
+        return calendar_ical_snapshot(token)
+    if c["app"] == "gmail":
+        return gmail_snapshot(acc_id, c.get("email") or a.get("label"))
+    if c["app"] in C.TOKEN_APPS:
+        return C.snapshot(c["app"], token, a.get("orgFilter") if c["app"] == "github" else None)
+    if c["app"] == "outlook":
+        issues, newrt = C.outlook_snapshot(token, c.get("client", ""), c.get("tenant"))
+        if newrt and newrt != token:
+            secret_put("outlook", acc_id, newrt)
+        return issues
+    if c["app"] == "youtrack":
+        return yt_snapshot(c["url"], token)
+    if c["app"] == "jira":
+        return jira_snapshot(c["url"], token)
+    if c["app"] == "confluence":
+        return confluence_snapshot(c["url"], token)
+    return []
+
+
+def _fetch_error(e: Exception) -> str:
+    """The short reason kept in connections.json for a failed fetch."""
+    if isinstance(e, urllib.error.HTTPError):
+        reason = ""
+        try:
+            body = json.loads(e.read().decode("utf-8", "ignore"))
+            reason = (body.get("error") or {}).get("message") if isinstance(body.get("error"), dict) else str(body.get("error_description") or body.get("error") or "")
+            if not reason:  # Jira/Confluence error shape: {"message": "..."} or {"errorMessages": ["..."]}
+                reason = str(body.get("message") or "; ".join(body.get("errorMessages") or []) or "")
+        except Exception:
+            pass
+        return f"HTTP {e.code}" + (f": {reason[:170]}" if reason else "")
+    if isinstance(e, RuntimeError):
+        return {"slack:invalid_auth": "token Slack non valido", "slack:token_revoked": "token Slack revocato", "slack:missing_scope": "permessi mancanti: reinstalla l'app Slack con il manifesto di Alba", "ms:invalid_grant": "accesso Microsoft scaduto: ricollega l'account"}.get(str(e), str(e)[:120])
+    if isinstance(e, imaplib.IMAP4.error):
+        return "password per le app rifiutata"
+    return type(e).__name__   # rete, timeout…
+
+
+def _merge_conn(acc_id: str, fn) -> None:
+    """Change one account's entry in connections.json under the shared lock, on the file as it is now."""
     with LOCK:
         conns = _json_load(CONN, {})
         c = conns.get(acc_id)
+        if c is None:   # disconnected while it was being read: nothing to record
+            return
+        fn(c)
+        _json_save(CONN, conns)
+
+
+def refresh(acc_id: str) -> dict:
+    """Read one account and write its snapshot. The network part runs without the shared lock; the lock is taken only to merge the result."""
+    with _acc_lock(acc_id):
+        c = _json_load(CONN, {}).get(acc_id)
         if not c:
             return {"ok": False, "error": "non collegato"}
         app, a = _alba_account(acc_id)
         if not a:
             return {"ok": False, "error": "account non trovato in Alba"}
+        if not a.get("enabled"):   # a paused account is not read at all
+            return {"ok": False, "skipped": "disabled"}
         token = secret_get(c["app"], acc_id)
         if not token:
             return {"ok": False, "error": "credenziale mancante nel portachiavi"}
         try:
-            if c["app"] == "slack":
-                issues = slack_snapshot(acc_id)
-            elif c.get("mode") == "oauth" and c["app"] == "calendar":
-                issues = calendar_api_snapshot(acc_id)
-            elif c.get("mode") == "oauth" and c["app"] == "drive":
-                issues = drive_snapshot(acc_id)
-            elif c.get("mode") == "oauth" and c["app"] == "googlechat":
-                issues = googlechat_snapshot(acc_id)
-            elif c.get("mode") == "oauth" and c["app"] == "gmail":
-                issues = gmail_snapshot(acc_id, c.get("email") or a.get("label"))
-            elif c.get("mode") == "secret" and c["app"] == "gmail":
-                issues = gmail_imap_snapshot(a.get("label", ""), token)
-            elif c.get("mode") == "secret" and c["app"] == "calendar":
-                issues = calendar_ical_snapshot(token)
-            elif c["app"] == "gmail":
-                issues = gmail_snapshot(acc_id, c.get("email") or a.get("label"))
-            elif c["app"] in C.TOKEN_APPS:
-                issues = C.snapshot(c["app"], token, a.get("orgFilter") if c["app"] == "github" else None)
-            elif c["app"] == "outlook":
-                issues, newrt = C.outlook_snapshot(token, c.get("client", ""), c.get("tenant"))
-                if newrt and newrt != token:
-                    secret_put("outlook", acc_id, newrt)
-            else:
-                issues = yt_snapshot(c["url"], token) if c["app"] == "youtrack" else (jira_snapshot(c["url"], token) if c["app"] == "jira" else (confluence_snapshot(c["url"], token) if c["app"] == "confluence" else []))
-        except urllib.error.HTTPError as e:
-            reason = ""
-            try:
-                body = json.loads(e.read().decode("utf-8", "ignore"))
-                reason = (body.get("error") or {}).get("message") if isinstance(body.get("error"), dict) else str(body.get("error_description") or body.get("error") or "")
-                if not reason:  # Jira/Confluence error shape: {"message": "..."} or {"errorMessages": ["..."]}
-                    reason = str(body.get("message") or "; ".join(body.get("errorMessages") or []) or "")
-            except Exception:
-                pass
-            c["lastError"] = f"HTTP {e.code}" + (f": {reason[:170]}" if reason else "")
-            _json_save(CONN, conns)
-            return {"ok": False, "error": c["lastError"]}
-        except RuntimeError as e:
-            c["lastError"] = {"slack:invalid_auth": "token Slack non valido", "slack:token_revoked": "token Slack revocato", "slack:missing_scope": "permessi mancanti: reinstalla l'app Slack con il manifesto di Alba", "ms:invalid_grant": "accesso Microsoft scaduto: ricollega l'account"}.get(str(e), str(e)[:120])
-            _json_save(CONN, conns)
-            return {"ok": False, "error": c["lastError"]}
-        except imaplib.IMAP4.error:
-            c["lastError"] = "password per le app rifiutata"
-            _json_save(CONN, conns)
-            return {"ok": False, "error": c["lastError"]}
-        except Exception as e:  # rete, timeout…
-            c["lastError"] = type(e).__name__
-            _json_save(CONN, conns)
-            return {"ok": False, "error": c["lastError"]}
+            issues = _fetch(c, a, acc_id, token)
+        except Exception as e:
+            err = _fetch_error(e)
+            _merge_conn(acc_id, lambda x: x.update(lastError=err))
+            return {"ok": False, "error": err}
         space = a.get("space") or "default"
         path = os.path.join(DATA, "sources", _slug(space), f"{c['app']}-{_slug(a.get('label', acc_id))}.json")
-        _json_save(path, safety.deep({
+        snap = safety.deep({
             "source": c["app"], "account": a.get("label"), "space": space, "readOnly": True,
             "fetchedAt": time.strftime("%Y-%m-%dT%H:%M:%S"), ("items" if c["app"] in ("gmail", "calendar", "drive", "slack", "notion", "linear", "trello", "github", "outlook", "googlechat") else "issues"): issues,
-        }))
-        c.pop("lastError", None)
-        c["lastSync"] = time.strftime("%Y-%m-%dT%H:%M:%S")
-        c["count"] = len(issues)
-        _json_save(CONN, conns)
+        })
+
+        def ok(x):
+            x.pop("lastError", None)
+            x["lastSync"] = time.strftime("%Y-%m-%dT%H:%M:%S")
+            x["count"] = len(issues)
+
+        with LOCK:
+            if acc_id not in _json_load(CONN, {}):   # disconnected meanwhile: leave no snapshot behind
+                return {"ok": False, "error": "non collegato"}
+            _json_save(path, snap)
+        _merge_conn(acc_id, ok)
         return {"ok": True, "count": len(issues)}
+
+
+REFRESH_WORKERS = 4         # accounts read at the same time
+REFRESH_ACCOUNT_LIMIT = 90  # seconds one account may take inside refresh_all before it is left behind
+
+
+def refresh_all(accounts: list[str] | None = None, workers: int = REFRESH_WORKERS, limit: float = REFRESH_ACCOUNT_LIMIT) -> dict:
+    """Refresh several accounts in parallel, a bounded number at a time. One that is still running after its time limit
+    is left to finish on its own and reported as "slow"; it never holds back the others or the caller."""
+    ids = list(_json_load(CONN, {}).keys()) if accounts is None else list(accounts)
+    out: dict[str, dict] = {}
+    if not ids:
+        return out
+    pool = ThreadPoolExecutor(max_workers=max(1, min(workers, len(ids))), thread_name_prefix="alba-refresh")
+    started: dict = {}
+
+    def run(acc):
+        started[acc] = time.time()
+        return refresh(acc)
+
+    futs = {pool.submit(run, acc): acc for acc in ids}
+    pending = set(futs)
+    try:
+        while pending:
+            done, pending = _fwait(pending, timeout=1.0)
+            for f in done:
+                try:
+                    out[futs[f]] = f.result()
+                except Exception as e:
+                    out[futs[f]] = {"ok": False, "error": type(e).__name__}
+            now = time.time()
+            for f in list(pending):
+                t0 = started.get(futs[f])
+                if t0 is not None and now - t0 > limit:
+                    out[futs[f]] = {"ok": False, "error": "slow"}
+                    pending.discard(f)
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+    return out
 
 
 def secrets_present() -> dict:
@@ -1752,13 +1880,12 @@ def status() -> dict:
     cfg = _json_load(os.path.join(DATA, "config.json"), {})
     spaces = sorted({a.get("space", "") for app in ("gmail", "calendar", "drive", "googlechat") for a in (cfg.get("accounts") or {}).get(app, []) if a.get("space")})
     return {"store": store_kind(), "secrets": secrets_present(), "googleClientBySpace": {sp: bool(google_client(sp)) for sp in spaces},
-            "accounts": {k: {"app": v["app"], "url": v["url"], "lastSync": v.get("lastSync"), "count": v.get("count"), "team": v.get("team"), "error": v.get("lastError")} for k, v in conns.items()}
+            "accounts": {k: {"app": v["app"], "url": v["url"], "mode": v.get("mode"), "lastSync": v.get("lastSync"), "count": v.get("count"), "team": v.get("team"), "error": v.get("lastError")} for k, v in conns.items()}
             | _slackbot_links(conns)}
 
 
 def _slackbot_links(conns: dict) -> dict:
     """Slack accounts read through Slackbot have no token connection: show them from the saved address and the last recap."""
-    import glob
     out = {}
     for acc, sb in _json_load(os.path.join(DATA, "slackbot.json"), {}).items():
         if acc in conns:
@@ -1774,7 +1901,6 @@ def _slackbot_links(conns: dict) -> dict:
 
 def write_index() -> None:
     """List every source snapshot, so the agent reads files from a list instead of running shell commands."""
-    import glob
     files = sorted(glob.glob(os.path.join(DATA, "sources", "*", "*.json")))
     tmp = os.path.join(DATA, "sources", "_index.json.tmp")
     os.makedirs(os.path.join(DATA, "sources"), exist_ok=True)
@@ -1793,11 +1919,7 @@ def _refresh_watch():
             if os.path.exists(rq):
                 req = _json_load(rq, {})
                 os.remove(rq)
-                for acc in list(_json_load(CONN, {}).keys()):
-                    try:
-                        refresh(acc)
-                    except Exception:
-                        pass
+                refresh_all()
                 write_index()
                 with open(dn, "w", encoding="utf-8") as f:
                     json.dump({"ts": time.time(), "for": req.get("ts")}, f)
@@ -1808,11 +1930,10 @@ def _refresh_watch():
 def _loop():
     while True:
         time.sleep(REFRESH_EVERY)
-        for acc in list(_json_load(CONN, {}).keys()):
-            try:
-                refresh(acc)
-            except Exception:
-                pass
+        try:
+            refresh_all()
+        except Exception:
+            pass
 
 
 # ---------- HTTP ----------
@@ -1834,6 +1955,29 @@ TASK_KEEP_DAYS = 180
 
 def task_state_load():
     return _json_load(TASK_STATE, {})
+
+
+# ---------- the hen's chat: the name of the conversation the page reopens ----------
+# Crew keys a chat by its name and keeps the transcript on disk after the chat is closed, so a fixed name always
+# reopens the same history. The page remembers the current name here (localStorage alone does not survive every reload),
+# and "New conversation" saves a new one.
+CHAT_SLOT = os.path.join(DATA, "chat-slot.json")
+_CHAT_NAME = re.compile(r"alba(?:-[a-z0-9]{1,20})?")
+
+
+def chat_slot_load():
+    d = _json_load(CHAT_SLOT, {})
+    name = d.get("name") if isinstance(d, dict) else None
+    return {"name": name if isinstance(name, str) and _CHAT_NAME.fullmatch(name) else None}
+
+
+def chat_slot_set(d):
+    name = str((d or {}).get("name") or "")
+    if not _CHAT_NAME.fullmatch(name):
+        raise ValueError("invalid chat name")
+    with LOCK:
+        _json_save(CHAT_SLOT, {"name": name, "savedAt": time.strftime("%Y-%m-%dT%H:%M:%S")})
+    return {"name": name}
 
 
 # ---------- the user's votes on the updates (+1 more like this, -1 less like this): what the brief learns from ----------
@@ -1993,6 +2137,8 @@ class H(BaseHTTPRequestHandler):
             return self._out(200, task_state_load())
         if route.endswith("/feedback"):
             return self._out(200, feedback_load())
+        if route.endswith("/chat-slot"):
+            return self._out(200, chat_slot_load())
         if route.endswith("/open-requests"):
             reqs = [r for r in OPEN_REQ if time.time() - r["ts"] < 600]
             OPEN_REQ.clear()
@@ -2023,6 +2169,19 @@ class H(BaseHTTPRequestHandler):
                 return self._out(200, feedback_set(data))
             except ValueError as e:
                 return self._out(400, {"error": str(e)})
+        if route.endswith("/chat-slot"):
+            try:
+                return self._out(200, chat_slot_set(data))
+            except ValueError as e:
+                return self._out(400, {"error": str(e)})
+        if route.endswith("/config-patch"):
+            try:
+                _cfg().page_patch(DATA, data.get("ops"))
+                return self._out(200, {"ok": True})
+            except ValueError as e:
+                return self._out(400, {"error": str(e)})
+            except TimeoutError:
+                return self._out(503, {"error": "config busy"})
         if route.endswith("/run-brief"):
             c, o = run_brief(data.get("steps") if isinstance(data.get("steps"), list) else None)
             return self._out(c, o)
@@ -2152,6 +2311,7 @@ class H(BaseHTTPRequestHandler):
                 conns = _json_load(CONN, {})
                 c = conns.pop(acc, None)
                 _json_save(CONN, conns)
+            _access_forget(acc)
             if c:
                 secret_del(c["app"], acc)
             elif data.get("app") in SECRET_APPS:

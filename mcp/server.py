@@ -11,8 +11,19 @@ import sys
 import urllib.error
 import urllib.request
 
-DATA = os.environ.get("ALBA_DATA_DIR") or os.path.expanduser("~/.kiro/crew/apps/alba/data")
-PORT = int(os.environ.get("ALBA_BACKEND_PORT", "9187"))
+
+def _apppaths():
+    """The app's one helper for its folders (backend/apppaths.py), next to this server's own folder."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("alba_apppaths", os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "backend", "apppaths.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+PATHS = _apppaths()
+DATA = PATHS.data_dir()
+PORT = int(os.environ.get("ALBA_BACKEND_PORT", "9187"))   # the same as app.json "backend.port"
 
 ACC = {"type": "string", "description": "Optional: part of the account email or of the profile name (e.g. 'acme', 'personal') to limit the query."}
 TOOLS = [
@@ -92,7 +103,7 @@ def main():
         mid, method = m.get("id"), m.get("method")
         if method == "initialize":
             pv = (m.get("params") or {}).get("protocolVersion") or "2024-11-05"
-            send({"jsonrpc": "2.0", "id": mid, "result": {"protocolVersion": pv, "capabilities": {"tools": {}}, "serverInfo": {"name": "alba", "version": "1.0.0"}}})
+            send({"jsonrpc": "2.0", "id": mid, "result": {"protocolVersion": pv, "capabilities": {"tools": {}}, "serverInfo": {"name": "alba", "version": PATHS.version()}}})
         elif method == "tools/list":
             send({"jsonrpc": "2.0", "id": mid, "result": {"tools": TOOLS}})
         elif method == "tools/call":

@@ -1149,23 +1149,39 @@ export default function Mascot({ roam = false, gutter = false }: { roam?: boolea
     return () => { clearTimeout(timer); clearTimeout(end) }
   }, [])
 
-  // Chat con alba-bot dentro il fumetto: si riprende sempre la stessa conversazione.
+  // Chat con alba-bot dentro il fumetto. Crew lega la chat al suo nome e tiene la trascrizione anche dopo la chiusura:
+  // riaprire con un nome fisso riporterebbe sempre la storia vecchia. Si riapre quindi per il nome salvato (nel backend,
+  // con localStorage come copia), e "Nuova conversazione" salva un nome nuovo. Senza nome salvato si parte da una chat vuota.
+  const CHAT_NAME = /^alba(-[a-z0-9]{1,20})?$/
+  const newChatName = () => 'alba-' + Date.now().toString(36)
+  const savedChatName = async (): Promise<string | null> => {
+    try {
+      const r: any = await api.get('/apps/alba/api/chat-slot')
+      if (r && typeof r.name === 'string' && CHAT_NAME.test(r.name)) return r.name
+    } catch { /* il backend può non rispondere: si prova la copia locale */ }
+    try {
+      const n = localStorage.getItem('alba.chatname') || localStorage.getItem('alba.chatslot')   // la seconda chiave è quella delle versioni precedenti
+      if (n && CHAT_NAME.test(n)) return n
+    } catch { /* ignora */ }
+    return null
+  }
+  const rememberChat = async (name: string) => {
+    try { localStorage.setItem('alba.chatname', name); localStorage.removeItem('alba.chatslot') } catch { /* ignora */ }
+    try { await api.post('/apps/alba/api/chat-slot', { name }) } catch { /* resta la copia locale */ }
+  }
+  const openNamedChat = async (name: string): Promise<string | null> => {
+    const r: any = await api.post('/api/chat/slots', { name, agent: 'alba-bot' })
+    return r?.key ?? null
+  }
   const talk = async (): Promise<string | null> => {
     setChatErr(false)
     if (slot) return slot
     try {
-      let key: string | null = null
-      try { key = localStorage.getItem('alba.chatslot') } catch {}
-      if (key) {
-        const list = await api.get('/api/chat/slots')
-        if (!(Array.isArray(list) && list.some((x: any) => x.key === key))) key = null
-      }
-      if (!key) {
-        const r = await api.post('/api/chat/slots', { name: 'alba', agent: 'alba-bot' })
-        key = r?.key ?? null
-        try { if (key) localStorage.setItem('alba.chatslot', key) } catch {}
-      }
+      const saved = await savedChatName()
+      const name = saved ?? newChatName()
+      const key = await openNamedChat(name)
       if (!key) throw new Error('no slot')
+      if (saved !== name) await rememberChat(name)
       setSlot(key)
       return key
     } catch {
@@ -1174,20 +1190,27 @@ export default function Mascot({ roam = false, gutter = false }: { roam?: boolea
     }
   }
 
-  // Nuova conversazione: nuovo slot per l'agente e chat veloce azzerata
+  // Nuova conversazione: prima si apre e si salva la chat nuova, poi si chiude la vecchia, così un errore non lascia senza chat
   const [chatRev, setChatRev] = useState(0)
   const resetChat = async () => {
     setMsgs([{ from: 'al', text: latest.current.t.remHello }]); setLoginHint(false)
     const old = slot
-    if (old) {
-      // la conversazione si cancella davvero: si elimina lo slot; se non si può, resta comunque abbandonato
-      try { await (api as any).del(`/api/chat/slots/${encodeURIComponent(old)}`) } catch { /* ripiego sotto */ }
-    }
+    const name = newChatName()
     try {
-      // nome sempre nuovo: con lo stesso nome lo slot riprenderebbe la stessa chiave e la chat resterebbe com'era
-      const r = await api.post('/api/chat/slots', { name: 'alba-' + Date.now().toString(36), agent: 'alba-bot' })
-      if (r?.key) { try { localStorage.setItem('alba.chatslot', r.key) } catch { /* ignora */ } setSlot(r.key) }
-    } catch { setChatErr(true) }
+      const key = await openNamedChat(name)
+      if (!key) throw new Error('no slot')
+      await rememberChat(name)
+      setSlot(key)
+    } catch {
+      setChatErr(true)
+      return
+    }
+    if (old) {
+      try { await api.del(`/api/chat/slots/${encodeURIComponent(old)}`) } catch {
+        // la vecchia resta nell'elenco di Crew, ma la gallina non la riapre più: lo si dice
+        setMsgs((m) => [...m, { from: 'al', text: latest.current.t.chatResetOld }])
+      }
+    }
     setChatRev((n) => n + 1)
   }
 

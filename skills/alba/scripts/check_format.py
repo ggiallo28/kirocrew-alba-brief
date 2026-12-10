@@ -26,8 +26,22 @@ import os
 import re
 import sys
 
-APP = os.path.expanduser("~/.kiro/crew/apps/alba")
-DATA = os.path.join(APP, "data")
+
+def _apppaths(up: int):
+    """The app's one helper for its folders (backend/apppaths.py), found from this file's own place."""
+    import importlib.util
+    root = os.path.abspath(__file__)
+    for _ in range(up):
+        root = os.path.dirname(root)
+    spec = importlib.util.spec_from_file_location("alba_apppaths", os.path.join(root, "backend", "apppaths.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+_P = _apppaths(4)
+APP = _P.app_dir()
+DATA = _P.data_dir()
 
 # Case-insensitive substrings that mean the text is narrating its own reading/sourcing instead of
 # just stating facts. Kept short and literal on purpose: a regex cannot judge prose, it can only catch

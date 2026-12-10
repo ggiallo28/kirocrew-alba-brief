@@ -113,6 +113,10 @@ export const spaceColor = (cfg: Config, name: string) => cfg.spaceColors?.[name]
 // chi parte da zero trova due profili con il nome nella propria lingua, non in quella di chi ha scritto l'app
 const EMPTY: Config = { accounts: {}, spaces: (() => { try { return dict(resolveLang(crewLangCode())).defaultSpaces } catch { return ['Work', 'Personal'] } })() }
 const CONFIG_PATH = '/api/apps/alba/config'
+// Writes go through Alba's backend, which applies only the fields a change names to the file as it is now, under the file lock:
+// whatever the agent or a script wrote meanwhile (a verifiedAt, a new brief) is never overwritten by the page's older copy.
+const PATCH_PATH = '/apps/alba/api/config-patch'
+const cfgPatch = (ops: any[]) => apiRef.post(PATCH_PATH, { ops })
 
 export function useLang() {
   const [code, setCode] = useState(crewLangCode)
@@ -126,7 +130,7 @@ export function useLang() {
   return { code, lang, t: dict(lang) }
 }
 
-// Scrive la lingua di Crew nel file letto dall'agente, così il riepilogo esce nella stessa lingua.
+// Writes Crew's language into the file the agent reads, so the brief comes out in the same language.
 export function useLangSync() {
   const api = useAppApi() as any
   const { code } = useLang()
@@ -135,7 +139,7 @@ export function useLangSync() {
     api.get(CONFIG_PATH)
       .then((r: any) => {
         const c = r?.config ?? r ?? {}
-        if (!off && c.lang !== code) return api.put(CONFIG_PATH, { ...c, lang: code })
+        if (!off && c.lang !== code) return api.post(PATCH_PATH, { ops: [{ op: 'set', fields: { lang: code } }] })
       })
       .catch(() => {})
     return () => { off = true }
@@ -187,22 +191,19 @@ function cfgSave(patch: Partial<Config>) {
     const send = cfgPending
     cfgPending = {}
     try {
-      const server = await cfgPull()
-      await apiRef.put(CONFIG_PATH, { ...server, ...send })
+      await cfgPatch([{ op: 'set', fields: send }])
     } catch {
       failSave()
     }
   }, 400)
 }
 
-// Promemoria: si applica l'operazione alla copia più recente sul disco, così non si perdono
-// gli stati scritti dall'agente (consegnato, ecc.).
-async function remOp(fn: (list: Reminder[]) => Reminder[]) {
+// Reminders: the backend applies the one operation to the list on disk, so the states the agent wrote (delivered, etc.) stay.
+async function remOp(fn: (list: Reminder[]) => Reminder[], op: any) {
   cfgState = { ...cfgState, reminders: fn(cfgState.reminders ?? []) }
   cfgEmit()
   try {
-    const server = await cfgPull()
-    await apiRef.put(CONFIG_PATH, { ...server, reminders: fn(server.reminders ?? []) })
+    await cfgPatch([op])
   } catch {
     failSave()
   }
@@ -235,8 +236,8 @@ export function useConfig() {
     save: (next: Config) => cfgSave({ accounts: next.accounts, spaces: next.spaces, spaceIcons: next.spaceIcons, spaceColors: next.spaceColors, focus: next.focus, schedule: next.schedule, frequency: next.frequency, about: next.about, aboutBySpace: next.aboutBySpace }),
     saveBrief: (brief: Brief) => cfgSave({ brief }),
     saveTasks: (tasks: Task[]) => cfgSave({ tasks }),
-    addReminder: (r: Reminder) => remOp((l) => (l.some((x) => x.id === r.id) ? l : [...l, r])),
-    removeReminder: (id: string) => remOp((l) => l.filter((x) => x.id !== id)),
+    addReminder: (r: Reminder) => remOp((l) => (l.some((x) => x.id === r.id) ? l : [...l, r]), { op: 'reminder_add', reminder: r }),
+    removeReminder: (id: string) => remOp((l) => l.filter((x) => x.id !== id), { op: 'reminder_remove', id }),
   }
 }
 

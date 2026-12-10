@@ -1,10 +1,11 @@
 """Alba pipeline: the only scheduled job of the app. Plain code, no LLM of its own.
 
-Every five minutes (cron in app.json) it looks at what is due; the brief itself runs on the days and from the time the user chose, never after 22:00. It looks at what is due and runs the steps in order:
+Every five minutes (cron in app.json) it looks at what is due. The daily run happens once: from the time, on the days, chosen on the page (never after 22:00),
+the whole sequence below runs in order. Pressing Refresh runs the same sequence again, whatever the time. A failed brief is retried after 45 minutes, three times a day at most.
 
-    pre   : health (sign-in check), linkedin (weekly stats, browser agent)
-    main  : brief (agent)
-    post  : knowledge (export to Crew's Knowledge), slackbot (channel recap asked to Slackbot, slow: kept last so it never blocks the brief)
+    collect: health (sign-in check), linkedin (weekly stats, browser agent), slackbot (channel recap asked to Slackbot)
+    main   : brief (agent), which reads everything collected above
+    post   : knowledge (export to Crew's Knowledge)
 
 A step that needs an agent is started in its own session and the next tick waits for it to finish
 (it is finished when its output changed), so the order holds even if the computer was off at 08:00.
@@ -24,20 +25,40 @@ import time
 
 from kiro_crew.cron_script import Done, Skip
 
-APP = os.path.expanduser("~/.kiro/crew/apps/alba")
-BASE = os.path.join(APP, "data")
+
+def _apppaths(up: int):
+    """The app's one helper for its folders (backend/apppaths.py), found from this file's own place."""
+    import importlib.util
+    root = os.path.abspath(__file__)
+    for _ in range(up):
+        root = os.path.dirname(root)
+    spec = importlib.util.spec_from_file_location("alba_apppaths", os.path.join(root, "backend", "apppaths.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+PATHS = _apppaths(2)
+APP = PATHS.app_dir()
+BASE = PATHS.data_dir()
 STATE = os.path.join(BASE, "pipeline.json")
 REQ = os.path.join(BASE, "run-request.json")
 TIMEOUT = 25 * 60   # an agent step that has not produced anything after this long is given up
 RETRY = 45 * 60     # a failed brief is retried after this long, at most 3 times a day
+HEALTH_RETRIES = 3  # a sign-in check that fails is tried again on the next ticks, this many times a day at most
+LONG_STEP = 45      # seconds: a script step that took longer ends the tick, the next tick goes on (a tick must stay far from the job timeout)
+FRESH_WAIT = 60     # seconds a tick waits for the backend to re-read the sources before the brief
+FRESH_LIMIT = 15 * 60   # a refresh asked this long ago is not waited for again: the brief starts with what is there
 
 # phase order is the list order. kind: "script" runs now; "agent" starts a session and is awaited.
+# One daily run, in this order: everything that collects data first (sign-in check, LinkedIn, Slackbot recap), then the brief that
+# reads it all, then the export. A collecting step that stays silent is given up after its own timeout so it never holds the brief back.
 STEPS = [
     {"id": "health", "kind": "script", "module": "health.py"},
-    {"id": "linkedin", "kind": "agent", "prompt": "alba-linkedin", "session": "Alba · LinkedIn"},
+    {"id": "linkedin", "kind": "agent", "prompt": "alba-linkedin", "session": "Alba · LinkedIn", "chat": "data", "timeout": 12 * 60},
+    {"id": "slackbot", "kind": "agent", "prompt": "alba-slackbot", "session": "Alba · Slackbot", "chat": "data", "timeout": 12 * 60},
     {"id": "brief", "kind": "agent", "prompt": "alba-now", "session": "Alba · brief"},
     {"id": "knowledge", "kind": "script", "module": "knowledge.py"},
-    {"id": "slackbot", "kind": "agent", "prompt": "alba-slackbot", "session": "Alba · Slackbot"},
 ]
 
 
@@ -103,22 +124,18 @@ def _linkedin_newest_day() -> str:
 
 
 def _store():
-    import importlib.util
-    spec = importlib.util.spec_from_file_location("alba_cfgstore", os.path.join(os.path.dirname(BASE), "backend", "cfgstore.py"))
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+    return PATHS.load_module("alba_cfgstore", "backend", "cfgstore.py")
 
 
 _NUDGE = {
-    "en": ("Alba is waiting", "The brief has been running for a while. A tool may be waiting for your approval in Kiro Crew."),
-    "it": ("Alba è in attesa", "Il brief è in corso da un po'. Uno strumento potrebbe aspettare la tua approvazione in Kiro Crew."),
-    "es": ("Alba está esperando", "El resumen lleva un rato en marcha. Puede que una herramienta espere tu aprobación en Kiro Crew."),
-    "fr": ("Alba attend", "Le résumé est en cours depuis un moment. Un outil attend peut-être votre approbation dans Kiro Crew."),
-    "de": ("Alba wartet", "Die Zusammenfassung läuft schon länger. Vielleicht wartet ein Werkzeug in Kiro Crew auf deine Freigabe."),
-    "pt": ("Alba está à espera", "O resumo está em curso há algum tempo. Uma ferramenta pode estar à espera da tua aprovação no Kiro Crew."),
+    "en": ("Alba is waiting", "A step of the daily brief has been running for a while. A tool may be waiting for your approval in Kiro Crew."),
+    "it": ("Alba è in attesa", "Un passo del brief è in corso da un po'. Uno strumento potrebbe aspettare la tua approvazione in Kiro Crew."),
+    "es": ("Alba está esperando", "Un paso del resumen lleva un rato en marcha. Puede que una herramienta espere tu aprobación en Kiro Crew."),
+    "fr": ("Alba attend", "Une étape du résumé est en cours depuis un moment. Un outil attend peut-être votre approbation dans Kiro Crew."),
+    "de": ("Alba wartet", "Ein Schritt der Zusammenfassung läuft schon länger. Vielleicht wartet ein Werkzeug in Kiro Crew auf deine Freigabe."),
+    "pt": ("Alba está à espera", "Um passo do resumo está em curso há algum tempo. Uma ferramenta pode estar à espera da tua aprovação no Kiro Crew."),
 }
-NUDGE_AFTER = 8 * 60   # seconds a step may run before the user is told; a normal brief takes 4 to 8 minutes
+NUDGE_AFTER = 10 * 60   # seconds a step may run before the user is told; a normal step takes 4 to 8 minutes
 
 
 def _nudge(cfg: dict) -> None:
@@ -137,11 +154,7 @@ def _nudge(cfg: dict) -> None:
 
 
 def _safety():
-    import importlib.util
-    spec = importlib.util.spec_from_file_location("alba_safety", os.path.join(os.path.dirname(BASE), "backend", "safety.py"))
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+    return PATHS.load_module("alba_safety", "backend", "safety.py")
 
 
 def _marker(step_id: str, cfg: dict) -> str:
@@ -156,22 +169,30 @@ def _marker(step_id: str, cfg: dict) -> str:
 
 
 
-def _fresh_sources(wait: float = 150.0) -> bool:
-    """Ask the backend to re-read every connected source and wait for it (the brief must not use stale data)."""
+def _fresh_sources(wait: float = FRESH_WAIT, ts: float | None = None, ask: bool = True) -> bool:
+    """Ask the backend to re-read every connected source (request `ts`) and wait up to `wait` seconds for it.
+    With ask=False it only looks again for a request made on an earlier tick."""
     rq = os.path.join(BASE, "refresh-request.json")
     dn = os.path.join(BASE, "refresh-done.json")
-    t0 = time.time()
-    try:
-        with open(rq, "w", encoding="utf-8") as f:
-            json.dump({"ts": t0}, f)
-    except OSError:
-        return False
-    while time.time() - t0 < wait:
+    t0 = time.time() if ts is None else float(ts)
+    if ask:
+        try:
+            with open(rq, "w", encoding="utf-8") as f:
+                json.dump({"ts": t0}, f)
+        except OSError:
+            return False
+    t1 = time.time()
+    while True:
         done = _json(dn, {})
         if float(done.get("for") or 0) >= t0 - 0.001 and done.get("ts"):
             return True
+        if time.time() - t1 >= wait:
+            return False
         time.sleep(2)
-    return False
+
+
+STALE_NOTE = ("\n[The sources could not all be refreshed in time: some snapshots may be older than today. "
+              "Write the brief from what is there and add exactly one line to `unread` saying that some sources may not be up to date.]")
 
 
 # ---------------------------------------------------------------- when is a step due
@@ -180,7 +201,12 @@ def _recent(s: dict, secs: float) -> bool:
 
 
 def due_health(s, cfg, now, force):
-    return force or s.get("day") != now.date().isoformat()
+    """Once a day. A check that failed does not close the day: it is tried again on the next ticks, HEALTH_RETRIES times at most."""
+    if force:
+        return True
+    if s.get("day") != now.date().isoformat():
+        return True
+    return s.get("status") == "failed" and int(s.get("failures", 0)) < HEALTH_RETRIES
 
 
 def _last_due_day(days: list[int], now: dt.datetime) -> str:
@@ -271,26 +297,32 @@ def run(ctx):
     now = dt.datetime.now()
     st = _json(STATE, {})
     steps = st.setdefault("steps", {})
+    cfg = _json(os.path.join(BASE, "config.json"), None)
+    if cfg is None:
+        raise Skip("config non leggibile")   # a Refresh request stays on disk for the next tick
     req = _json(REQ, None)
     if req:
         st["force"] = sorted(set(st.get("force") or []) | set(req.get("force") or []))
+        st["forceAt"] = time.time()
         if not dry:
+            _save(st)   # the request is in pipeline.json before its file goes: a crash in between cannot lose it
             try:
                 os.remove(REQ)
             except OSError:
                 pass
+    # A forced run (Refresh) spans several ticks, one step after the other, so what is still pending stays in st["force"]; each step leaves
+    # the list when it finishes or turns out not to apply, and a request nobody finished in 3 hours is forgotten.
+    if st.get("force") and time.time() - float(st.get("forceAt") or 0) > 3 * 3600:
+        st["force"] = []
     force_all = set(st.get("force") or [])
-    st["force"] = []   # one-shot: a forced run must never linger into a later tick and bypass the day/time gate below
-    cfg = _json(os.path.join(BASE, "config.json"), None)
-    if cfg is None:
-        raise Skip("config non leggibile")
     sch = cfg.get("schedule") or {}
     days = sch.get("days") or [1, 2, 3, 4, 5]   # 1 = Monday ... 7 = Sunday, set from the Alba page
     try:
         hh, mm = (int(x) for x in str(sch.get("time") or "08:00").split(":")[:2])
     except ValueError:
         hh, mm = 8, 0
-    if not force_all and ((now.isoweekday() not in days) or (now.hour, now.minute) < (hh, mm) or now.hour >= 22):
+    busy = any((s or {}).get("status") == "running" for s in steps.values())   # a step in flight is always followed to its end
+    if not force_all and not busy and ((now.isoweekday() not in days) or (now.hour, now.minute) < (hh, mm) or now.hour >= 22):
         raise Skip("fuori orario")
     today = now.date().isoformat()
     notes: list[str] = []
@@ -313,9 +345,12 @@ def run(ctx):
                 _nudge(cfg)
                 _save(st)
                 return
-            elif time.time() - float(s.get("startedAt", 0)) > TIMEOUT:
+            elif time.time() - float(s.get("startedAt", 0)) > step.get("timeout", TIMEOUT):
                 s.update(status="failed", endedAt=time.time(), error="timeout")
                 notes.append(f"{sid}: timeout")
+                # a step that never answered may still be busy in its chat, and anything sent there would wait behind it: the next step opens a fresh one
+                sess = st.get("sess") if (st.get("sess") or {}).get("day") == today else {"day": today, "n": 1}
+                st["sess"] = {"day": today, "n": int(sess.get("n", 1)) + 1}
             else:
                 if not dry:
                     _save(st)
@@ -324,28 +359,51 @@ def run(ctx):
             continue
         forced = sid in force_all
         if not DUE[sid](s, cfg, now, forced):
+            if forced:   # asked for, but there is nothing to do for it (no Slackbot chat saved, say)
+                st["force"] = [f for f in (st.get("force") or []) if f != sid]
             continue
         if dry:
             notes.append(f"dry: {sid} sarebbe avviato")
             continue
         if step["kind"] == "script":
+            t0 = time.time()
+            fails = int(s.get("failures", 0)) if s.get("day") == today else 0
             try:
                 try:
                     _module(step["module"]).run(ctx)
                 except (Done, Skip):
                     pass
-                s.update(status="ok", day=today, startedAt=time.time(), error="")
+                s.update(status="ok", day=today, startedAt=t0, endedAt=time.time(), error="", failures=0)
+                s.pop("gaveUp", None)
                 notes.append(f"{sid}: fatto")
             except Exception as e:  # a failing script step must not block the others
-                s.update(status="failed", day=today, startedAt=time.time(), error=f"{type(e).__name__}: {str(e)[:120]}")
+                fails += 1
+                s.update(status="failed", day=today, startedAt=t0, endedAt=time.time(), error=f"{type(e).__name__}: {str(e)[:120]}", failures=fails)
+                if sid == "health" and fails >= HEALTH_RETRIES:
+                    s["gaveUp"] = True   # stays visible on the page until a later check passes
                 notes.append(f"{sid}: errore")
             st["force"] = [f for f in (st.get("force") or []) if f != sid]
             # a script step can change the config (health): reread it for the next steps
             cfg = _json(os.path.join(BASE, "config.json"), cfg)
+            if time.time() - t0 > LONG_STEP:   # a long step (the browser sign-in check) ends the tick; the next tick goes on
+                _save(st)
+                return
             continue
         # agent step: own session, then wait for it
+        stale = False
         if sid == "brief":
-            _fresh_sources()   # collect from the sources first, then let the agent read the snapshots
+            # collect from the sources first, then let the agent read the snapshots. The wait is short and spans two ticks at most:
+            # when the backend is not done in this tick, the next tick looks again and then starts the brief either way.
+            asked = float(st.get("freshFor") or 0)
+            if asked and time.time() - asked < FRESH_LIMIT:
+                st.pop("freshFor", None)
+                stale = not _fresh_sources(FRESH_WAIT, ts=asked, ask=False)
+            else:
+                t_ask = time.time()
+                if not _fresh_sources(FRESH_WAIT, ts=t_ask):
+                    st["freshFor"] = t_ask
+                    _save(st)
+                    return
             try:   # the one folder the brief agent may write to; the LinkedIn history moved in there
                 out = _store().ensure_out(BASE)
                 old = os.path.join(BASE, "linkedin-history.json")
@@ -363,13 +421,23 @@ def run(ctx):
             except Exception:
                 pass   # the prompt falls back to the full static SKILL.md if this file is missing
         try:
-            slot = ctx.open_session(step["session"] + " " + now.strftime("%d/%m %H:%M"), agent="alba-agent")  # unique name: a run may only control sessions it created
-            ctx.send_to_session(slot, _prompt(step["prompt"]))
+            # opening a name again reopens that chat, so the same day's steps of one kind keep talking in it
+            n = int((st.get("sess") or {}).get("n", 1)) if (st.get("sess") or {}).get("day") == today else 1
+            # two chats a day: the browser steps that collect data share one, the brief and every Refresh share the other, so a collecting turn
+            # that gets stuck in its chat can never hold the brief's message behind it
+            chat = "Alba · " + now.strftime("%d/%m") + (" · data" if step.get("chat") == "data" else "") + (f" · {n}" if n > 1 else "")
+            slot = ctx.open_session(chat, agent="alba-agent")
+            note = f"\n\n[Run at {now.strftime('%H:%M')}. This chat may hold earlier steps of today: do this step again from the current data, and do not reuse earlier answers.]"
+            if stale:
+                note += STALE_NOTE
+            ctx.send_to_session(slot, _prompt(step["prompt"]) + note)
         except Exception as e:
             s.update(status="failed", startedAt=time.time(), day=today, error=f"{type(e).__name__}: {str(e)[:120]}")
             notes.append(f"{sid}: non avviato")
             continue
         s.pop("nudged", None)
+        if sid == "brief":
+            s["staleSources"] = stale   # shown on the page while this brief is the current one
         s.update(status="running", startedAt=time.time(), before=_marker(sid, cfg), error="",
                  attempts=(int(s.get("attempts", 0)) + 1) if s.get("day") == today else 1, day=today)
         _save(st)

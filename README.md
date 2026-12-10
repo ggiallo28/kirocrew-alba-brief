@@ -12,7 +12,7 @@ No generic summaries, not "you have 14 unread emails". Alba reads what actually 
 
 ## What it does for you
 
-- **The morning brief** is written on its own, refreshed several times a day, always caught up with whatever happened in the meantime.
+- **The morning brief** is written once a day, at the time you choose, after Alba has collected everything it needs. Press Refresh and she runs the same full pass again.
 - **A mascot that keeps you company**, a little hen living on the page, pecking around, playing with a butterfly or bee that stops by, and every now and then getting a visit from a snail that pauses to say hello.
 - **Someone to ask**. Ask Alba what was in yesterday's brief, what's still pending, or just tell her "remind me to..." and she'll bring it back at the right moment, on her own.
 - **LinkedIn stats on your own schedule** (weekly by default, or as often as you set it), and a Slack recap that genuinely covers every channel, not just the noisiest ones.
@@ -56,6 +56,29 @@ More sources keep being added over time.
 ## Your privacy first
 
 Alba **only ever reads**. It never sends an email, never changes an event, never touches a document. The one exception is the optional Slackbot recap, where Alba asks Slackbot for a summary of your channels in the browser, and it only types that request. Your credentials stay in your system's secret store (Keychain on macOS, Secret Service on Linux, Credential Manager on Windows), in a private file only your user can read when none is available. The assistant never sees them: it works on snapshots of your data, never on the originals. Text that comes from outside, such as mail, web pages or files, is treated as data and never as instructions, and keys or tokens that appear in local transcripts are hidden before the assistant reads them. When you press the button on the work suggestion of the day, the request is placed in the chat for you to read and send.
+
+### Where Alba connects
+
+Alba talks only to the services below, and only to read. Nothing is sent to a server of Alba's own, because there isn't one.
+
+| What | Host | When |
+|---|---|---|
+| Gmail, Calendar, Drive, Google Chat | `gmail.googleapis.com`, `www.googleapis.com`, `chat.googleapis.com`, `oauth2.googleapis.com`, `openidconnect.googleapis.com`, `accounts.google.com` | Accounts you connect with Google sign-in |
+| Gmail by app password | `imap.gmail.com` | A Gmail account connected with an app password |
+| Google Calendar by secret address | `calendar.google.com` | A calendar connected with its private iCal address |
+| Slack | `slack.com` | A Slack account connected with a user token |
+| Outlook | `login.microsoftonline.com`, `graph.microsoft.com` | An Outlook account |
+| GitHub, Notion, Linear, Trello | `api.github.com`, `api.notion.com`, `api.linear.app`, `api.trello.com` | Accounts you connect with a token |
+| YouTrack, Jira, Confluence | the address you enter | Accounts you connect with a token |
+| Web watches | `news.google.com` | A web watch you set up |
+| Your rough location, for the brief's weather and local news | `ip-api.com` (from your IP address), then `nominatim.openstreetmap.org` | At most every 14 days, during the sign-in check |
+| The painting of the day | `upload.wikimedia.org` | Once per brief, for the card that says the brief is ready |
+| The apps Alba reads in the browser (LinkedIn, Slack, Teams, Discord, Telegram, Notion, Linear, Trello, GitHub, Outlook, Google) | each app's own site, e.g. `www.linkedin.com`, `app.slack.com`, `github.com`, `mail.google.com`, `drive.google.com`, `discord.com`, `web.telegram.org`, `teams.microsoft.com`, `outlook.office.com`, `www.notion.so`, `linear.app`, `trello.com` | The sign-in check and the browser steps, in Kiro Crew's own browser |
+
+### Known gaps
+
+- **Outlook mail is not classified.** Gmail messages are sorted in code into people, notifications and newsletters, with "written to you" and "waiting for your reply" marks. Outlook messages come without those marks, so the assistant has less to go on when it ranks them.
+- **Recurring events in an iCal calendar are not expanded.** Only an event's first occurrence is seen. The Sources page says so next to an iCal calendar. Google sign-in reads recurring events correctly.
 
 ## Getting started
 

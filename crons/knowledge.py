@@ -15,7 +15,20 @@ import time
 
 from kiro_crew.cron_script import Done
 
-BASE = os.path.expanduser("~/.kiro/crew/apps/alba/data")
+
+def _apppaths(up: int):
+    """The app's one helper for its folders (backend/apppaths.py), found from this file's own place."""
+    import importlib.util
+    root = os.path.abspath(__file__)
+    for _ in range(up):
+        root = os.path.dirname(root)
+    spec = importlib.util.spec_from_file_location("alba_apppaths", os.path.join(root, "backend", "apppaths.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+BASE = _apppaths(2).data_dir()
 OUT = os.path.join(BASE, "knowledge")
 
 

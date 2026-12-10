@@ -6,8 +6,6 @@
   "tools": [
     "fs_read",
     "fs_write",
-    "grep",
-    "glob",
     "thinking",
     "@kirocrew-core",
     "@alba/alba_accounts",
@@ -35,7 +33,12 @@
       "allowedPaths": [
         "~/.kiro/crew/apps/alba/data/out/**",
         "~/.kiro/crew/apps/alba/data/sources/**"
-      ]
+      ],
+      "fallbackAction": "deny"
+    },
+    "shell": {
+      "denyByDefault": true,
+      "allowedCommands": []
     }
   },
   "mcpServers": {
@@ -63,8 +66,6 @@
     }
   },
   "allowedTools": [
-    "grep",
-    "glob",
     "thinking",
     "@alba/alba_accounts",
     "@alba/gmail_search",

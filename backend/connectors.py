@@ -268,6 +268,15 @@ def ms_me(access: str) -> str:
     return me.get("mail") or me.get("userPrincipalName") or me.get("displayName") or "Outlook"
 
 
+def _local_days_utc(days: int, now: _dt.datetime | None = None) -> tuple[_dt.datetime, _dt.datetime]:
+    """Local midnight today and local midnight `days` days later, both in UTC: "today" is the user's day, not the UTC one.
+    Each midnight gets its own offset, so a daylight-saving change inside the range does not shift the end."""
+    local = (now or _dt.datetime.now(_dt.timezone.utc)).astimezone().replace(tzinfo=None)
+    start = local.replace(hour=0, minute=0, second=0, microsecond=0)
+    end = start + _dt.timedelta(days=days)
+    return start.astimezone().astimezone(_dt.timezone.utc), end.astimezone().astimezone(_dt.timezone.utc)
+
+
 def outlook_snapshot(refresh_token: str, client_id: str, tenant: str | None) -> tuple[list[dict], str | None]:
     tok = _ms_token(client_id, tenant or "common", {"grant_type": "refresh_token", "refresh_token": refresh_token, "scope": MS_SCOPE})
     if not tok.get("access_token"):
@@ -282,8 +291,8 @@ def outlook_snapshot(refresh_token: str, client_id: str, tenant: str | None) -> 
         frm = ((m.get("from") or {}).get("emailAddress") or {})
         out.append({"kind": "mail", "from": f"{frm.get('name', '')} <{frm.get('address', '')}>".strip(), "subject": m.get("subject"), "date": m.get("receivedDateTime"),
                     "snippet": _clip(m.get("bodyPreview"), 240), "unread": not m.get("isRead"), "important": m.get("importance") == "high" or (m.get("flag") or {}).get("flagStatus") == "flagged", "url": m.get("webLink")})
-    start = _dt.datetime.now(_dt.timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
-    cq = urllib.parse.urlencode({"startDateTime": start.strftime("%Y-%m-%dT%H:%M:%SZ"), "endDateTime": (start + _dt.timedelta(days=2)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    start, end = _local_days_utc(2)
+    cq = urllib.parse.urlencode({"startDateTime": start.strftime("%Y-%m-%dT%H:%M:%SZ"), "endDateTime": end.strftime("%Y-%m-%dT%H:%M:%SZ"),
                                  "$orderby": "start/dateTime", "$top": 30, "$select": "subject,start,end,location,webLink,isAllDay,attendees"})
     for e in _http(f"{g}/me/calendarView?{cq}", h)[0].get("value") or []:
         out.append({"kind": "event", "title": e.get("subject"), "start": (e.get("start") or {}).get("dateTime"), "end": (e.get("end") or {}).get("dateTime"), "allDay": bool(e.get("isAllDay")),

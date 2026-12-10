@@ -586,6 +586,7 @@ export default function Connessioni() {
                   </div>
                 </div>
               ))}
+              {key === 'calendar' && list.some((a) => a.enabled && ((links[a.id] as any)?.mode === 'secret' || (secrets[a.id] && !(links[a.id] as any)?.mode))) ? <div className="r icalnote" style={{ fontSize: 11, color: 'var(--muted)', padding: '4px 2px' }}>{t.icalNote}</div> : null}
               {SECRET.includes(key) ? list.filter((a) => secFor[a.id]).map((a) => (
                 <div key={'s' + a.id} className="linkform">
                   <small>{key === 'gmail' ? t.secGmail : t.secCal}</small>

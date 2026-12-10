@@ -1,6 +1,6 @@
 {
   "name": "alba",
-  "version": "1.52.0",
+  "version": "1.52.2",
   "displayName": "Alba",
   "description": "A daily brief from your mail, calendar, chat, issue trackers, local folders and the web, on one page you can read in a minute. One block per space and several accounts per app, a chat companion (alba-bot) that remembers things for you and answers about today's and past briefs, and thumbs on each update so the next brief learns what you care about. Read-only on the apps. Follows the Kiro Crew language.",
   "author": "ggiallo28",
@@ -31,7 +31,7 @@
   "crons": [
     {
       "name": "alba-run",
-      "cron_expr": "*/5 5-21 * * *",
+      "cron_expr": "*/5 5-23 * * *",
       "message": "",
       "script": "crons/pipeline.py:run",
       "timeout": 180
@@ -104,13 +104,13 @@
     ]
   },
   "ui": {
-    "entry": "dist/alba-1.52.0.mjs",
+    "entry": "dist/alba-1.52.2.mjs",
     "pages": [
       {
         "route": "/apps/alba",
         "label": "Alba",
         "icon": "Sunrise",
-        "entryPoint": "dist/alba-1.52.0.mjs"
+        "entryPoint": "dist/alba-1.52.2.mjs"
       }
     ]
   },
