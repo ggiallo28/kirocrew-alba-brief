@@ -49,7 +49,7 @@ Task numbers follow the order of work in section 17 of the brief: live checks, a
     - _Requirements: 14.11, 15.10, 16.9_
     - _Test: The test fails when an allowed path or a denied command changes behavior. Marked as needing a real Crew._
     - _Rule: tell the owner first what will run and which approvals to expect, wait for the go-ahead, never start unattended._
-  - [ ] 1.11 Live check 10: record the behavior of the file lock, the secret store and the notification code on Windows and Linux.
+  - [x] 1.11 Live check 10: record the behavior of the file lock, the secret store and the notification code on Windows and Linux.
     - _Requirements: 16.10_
     - _Test: Recorded result per host._
   - [ ] 1.13 Live check 11: in one Crew chat, record whether the agent can change from one message to the next, whether a message can run without the context of the earlier messages, and whether tool results of an earlier turn are visible to a later turn with another agent. Also record whether a cron step can delete a chat it opened.
@@ -90,7 +90,7 @@ Task numbers follow the order of work in section 17 of the brief: live checks, a
   - [x] 4.1 List every file Alba reads or writes and who touches it. Map each to quarantine, trusted or ledger.
     - _Requirements: 12.1, 12.2, 12.3, 12.4_
     - _Test: A test lists `data/` and fails on a file with no mapping._
-  - [ ] 4.2 Put data access behind one repository interface with the current files behind it. No behavior change.
+  - [x] 4.2 Put data access behind one repository interface with the current files behind it. No behavior change.
     - _Requirements: 12.9_
     - _Test: The existing test suite passes unchanged._
   - [ ] 4.3 Define the three SQLite files with `CHECK` constraints, foreign keys, caps, triggers and the retention rules, persistent and in memory.

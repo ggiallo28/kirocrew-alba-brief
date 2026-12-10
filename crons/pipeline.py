@@ -17,7 +17,6 @@ Manual runs: the page writes data/run-request.json {"force": ["brief"]} and trig
 from __future__ import annotations
 
 import datetime as dt
-import glob
 import importlib.util
 import json
 import os
@@ -43,6 +42,10 @@ APP = PATHS.app_dir()
 BASE = PATHS.data_dir()
 STATE = os.path.join(BASE, "pipeline.json")
 REQ = os.path.join(BASE, "run-request.json")
+# The data folder is read through the repository (backend/store.py). BASE, STATE and REQ are read on each call, so a test that
+# changes them moves the repository too.
+REPO = PATHS.load_module("alba_store", "backend", "store.py").FileRepository(
+    lambda: BASE, lambda: {"pipeline": STATE, "run_request": REQ}, cfgstore=lambda: _store(), safety=lambda: _safety())
 TIMEOUT = 25 * 60   # an agent step that has not produced anything after this long is given up
 RETRY = 45 * 60     # a failed brief is retried after this long, at most 3 times a day
 HEALTH_RETRIES = 3  # a sign-in check that fails is tried again on the next ticks, this many times a day at most
@@ -72,10 +75,7 @@ def _json(path, default):
 
 
 def _save(st: dict) -> None:
-    tmp = STATE + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(st, f, ensure_ascii=False, indent=1)
-    os.replace(tmp, STATE)
+    REPO.put("pipeline", st)
 
 
 def _prompt(cmd_id: str) -> str:
@@ -113,13 +113,13 @@ def _linkedin_ready(cfg: dict) -> bool:
 
 
 def _linkedin_files() -> list[str]:
-    return glob.glob(os.path.join(BASE, "sources", "*", "linkedin-*.json"))
+    return REPO.snapshots("linkedin-*.json")
 
 
 def _linkedin_newest_day() -> str:
     best = ""
     for fp in _linkedin_files():
-        best = max(best, str(_json(fp, {}).get("fetchedAt") or "")[:10])
+        best = max(best, str((REPO.snapshot_get(fp, {}) or {}).get("fetchedAt") or "")[:10])
     return best
 
 
@@ -162,9 +162,9 @@ def _marker(step_id: str, cfg: dict) -> str:
     if step_id == "brief":
         return str((cfg.get("brief") or {}).get("generatedAt") or "")
     if step_id == "linkedin":
-        return str(max([os.path.getmtime(f) for f in _linkedin_files()] or [0]))
+        return str(max([REPO.snapshot_age(f) for f in _linkedin_files()] or [0]))
     if step_id == "slackbot":
-        return str(max([os.path.getmtime(f) for f in glob.glob(os.path.join(BASE, "sources", "*", "slackbot-*.json"))] or [0]))
+        return str(max([REPO.snapshot_age(f) for f in REPO.snapshots("slackbot-*.json")] or [0]))
     return ""
 
 
@@ -172,18 +172,15 @@ def _marker(step_id: str, cfg: dict) -> str:
 def _fresh_sources(wait: float = FRESH_WAIT, ts: float | None = None, ask: bool = True) -> bool:
     """Ask the backend to re-read every connected source (request `ts`) and wait up to `wait` seconds for it.
     With ask=False it only looks again for a request made on an earlier tick."""
-    rq = os.path.join(BASE, "refresh-request.json")
-    dn = os.path.join(BASE, "refresh-done.json")
     t0 = time.time() if ts is None else float(ts)
     if ask:
         try:
-            with open(rq, "w", encoding="utf-8") as f:
-                json.dump({"ts": t0}, f)
+            REPO.put("refresh_request", {"ts": t0})
         except OSError:
             return False
     t1 = time.time()
     while True:
-        done = _json(dn, {})
+        done = REPO.get("refresh_done", {}) or {}
         if float(done.get("for") or 0) >= t0 - 0.001 and done.get("ts"):
             return True
         if time.time() - t1 >= wait:
@@ -242,7 +239,7 @@ def due_linkedin(s, cfg, now, force):
 
 def due_slackbot(s, cfg, now, force):
     """Slackbot recap: once a day (or as set on the account) for every account with a saved Slackbot chat address."""
-    sb = _json(os.path.join(BASE, "slackbot.json"), {})
+    sb = REPO.get("slackbot", {})
     if not sb:
         return False
     if force:
@@ -258,7 +255,7 @@ def due_slackbot(s, cfg, now, force):
             continue
         if m.get("mode") == "weekly" and now.isoweekday() not in (m.get("days") or [1]):
             continue
-        done = [str(_json(f, {}).get("fetchedAt") or "")[:10] for f in glob.glob(os.path.join(BASE, "sources", "*", f"slackbot-{acc['id']}.json"))]
+        done = [str((REPO.snapshot_get(f, {}) or {}).get("fetchedAt") or "")[:10] for f in REPO.snapshots(f"slackbot-{acc['id']}.json")]
         if not done or max(done) < today:
             return True
     return False
@@ -280,10 +277,10 @@ def due_knowledge(s, cfg, now, force):
     if not _brief_today(cfg, now):
         return False
     day = str((cfg.get("brief") or {}).get("generatedAt") or "")[:10]
-    fp = os.path.join(BASE, "knowledge", f"brief-{day}.md")
     try:
         gen = dt.datetime.fromisoformat(str(cfg["brief"]["generatedAt"]).replace("Z", "+00:00")).timestamp()
-        return not os.path.exists(fp) or os.path.getmtime(fp) < gen
+        written = REPO.knowledge_age(f"brief-{day}.md")
+        return written is None or written < gen
     except Exception:
         return False
 
@@ -295,19 +292,19 @@ DUE = {"health": due_health, "linkedin": due_linkedin, "slackbot": due_slackbot,
 def run(ctx):
     dry = (getattr(ctx, "message", "") or "").strip() == "dry"
     now = dt.datetime.now()
-    st = _json(STATE, {})
+    st = REPO.get("pipeline", {})
     steps = st.setdefault("steps", {})
-    cfg = _json(os.path.join(BASE, "config.json"), None)
+    cfg = REPO.config(None)
     if cfg is None:
         raise Skip("config non leggibile")   # a Refresh request stays on disk for the next tick
-    req = _json(REQ, None)
+    req = REPO.get("run_request", None)
     if req:
         st["force"] = sorted(set(st.get("force") or []) | set(req.get("force") or []))
         st["forceAt"] = time.time()
         if not dry:
             _save(st)   # the request is in pipeline.json before its file goes: a crash in between cannot lose it
             try:
-                os.remove(REQ)
+                REPO.delete("run_request")
             except OSError:
                 pass
     # A forced run (Refresh) spans several ticks, one step after the other, so what is still pending stays in st["force"]; each step leaves
@@ -333,8 +330,8 @@ def run(ctx):
         if s.get("status") == "running":
             if sid == "brief":
                 try:   # the agent normally has it merged through check_brief_format; if it did not call it, merge here
-                    _store().commit_output(BASE)
-                    cfg = _json(os.path.join(BASE, "config.json"), cfg)
+                    REPO.brief_commit()
+                    cfg = REPO.config(cfg)
                 except Exception:
                     pass
             if _marker(sid, cfg) != s.get("before"):
@@ -384,7 +381,7 @@ def run(ctx):
                 notes.append(f"{sid}: errore")
             st["force"] = [f for f in (st.get("force") or []) if f != sid]
             # a script step can change the config (health): reread it for the next steps
-            cfg = _json(os.path.join(BASE, "config.json"), cfg)
+            cfg = REPO.config(cfg)
             if time.time() - t0 > LONG_STEP:   # a long step (the browser sign-in check) ends the tick; the next tick goes on
                 _save(st)
                 return
@@ -405,15 +402,12 @@ def run(ctx):
                     _save(st)
                     return
             try:   # the one folder the brief agent may write to; the LinkedIn history moved in there
-                out = _store().ensure_out(BASE)
-                old = os.path.join(BASE, "linkedin-history.json")
-                if os.path.exists(old) and not os.path.exists(os.path.join(out, "linkedin-history.json")):
-                    import shutil
-                    shutil.copyfile(old, os.path.join(out, "linkedin-history.json"))
+                REPO.out_dir()
+                REPO.migrate_legacy()
             except Exception:
                 pass
             try:   # snapshots written by the browser steps are cleaned too: secrets and one-time codes never reach the brief agent
-                _safety().redact_sources(BASE)
+                REPO.snapshots_redact()
             except Exception:
                 pass
             try:

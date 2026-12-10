@@ -34,6 +34,8 @@ _P = _apppaths(2)
 APP = _P.app_dir()
 SKILL_DIR = os.path.join(APP, "skills", "alba")
 DATA = _P.data_dir()
+# The data folder is read through the repository (backend/store.py), DATA read on each call.
+REPO = _P.load_module("alba_store", "backend", "store.py").FileRepository(lambda: DATA)
 
 # part file -> the app keys that make it relevant (None = decided separately, see build_effective)
 PART_APPS: dict[str, set[str] | None] = {
@@ -89,25 +91,25 @@ def _green_apps(cfg: dict, conns: dict, app_keys: set[str]) -> bool:
 
 
 def _slackbot_green(data_dir: str) -> bool:
-    import glob
-    sb = _json(os.path.join(data_dir, "slackbot.json"), {})
+    repo = REPO if data_dir == DATA else _P.load_module("alba_store", "backend", "store.py").FileRepository(data_dir)
+    sb = repo.get("slackbot", {})
     if not sb:
         return False
     for acc_id in sb:
-        snaps = sorted(glob.glob(os.path.join(data_dir, "sources", "*", f"slackbot-{acc_id}.json")), key=lambda p: os.path.getmtime(p), reverse=True)
+        snaps = sorted(repo.snapshots(f"slackbot-{acc_id}.json"), key=repo.snapshot_age, reverse=True)
         if not snaps:
             return True  # configured, just not fetched yet: give it the benefit of the doubt
-        items = _json(snaps[0], {}).get("items") or []
+        items = (repo.snapshot_get(snaps[0], {}) or {}).get("items") or []
         if not (len(items) == 1 and items[0].get("kind") == "unavailable"):
             return True
     return False
 
 
 def build_effective() -> str:
-    cfg = _json(os.path.join(DATA, "config.json"), None)
+    cfg = REPO.config(None)
     if cfg is None:
         return build_full()  # config unreadable: the complete skill is the safe fallback
-    conns = _json(os.path.join(DATA, "connections.json"), {})
+    conns = REPO.get("connections", {})
     wanted = []
     for name, apps in PART_APPS.items():
         if name == "web.md":   # a web watch has nothing to connect: enabled is enough
@@ -125,10 +127,7 @@ def build_effective() -> str:
 def run(ctx):
     """Pipeline script step: keep data/skill-effective.md fresh before the brief agent reads it."""
     out = build_effective()
-    tmp = os.path.join(DATA, "skill-effective.md.tmp")
-    with open(tmp, "w", encoding="utf-8") as f:
-        f.write(out)
-    os.replace(tmp, os.path.join(DATA, "skill-effective.md"))
+    REPO.text_put("skill_effective", out)
 
 
 if __name__ == "__main__":

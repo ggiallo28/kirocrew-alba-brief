@@ -13,7 +13,6 @@ import base64
 import datetime as _dt
 import email.header
 import fnmatch
-import glob
 import hashlib
 import hmac
 import html as _h
@@ -45,6 +44,10 @@ SECRET = os.environ.get("KIROCREW_PROXY_SECRET", "")
 DATA = apppaths.data_dir()
 APP_DIR = apppaths.app_dir()
 CONN = os.path.join(DATA, "connections.json")  # accountId -> {app, url}: no secrets
+# All access to the data folder goes through the repository (backend/store.py); DATA is read on each call, so a test that
+# moves the data folder by changing DATA moves the repository too.
+REPO = apppaths.load_module("alba_store", "backend", "store.py").FileRepository(
+    lambda: DATA, lambda: {"connections": CONN, "task_state": TASK_STATE, "feedback": FEEDBACK, "chat_slot": CHAT_SLOT})
 LOCK = threading.Lock()
 REFRESH_EVERY = 30 * 60
 
@@ -55,19 +58,6 @@ def _json_load(path, default):
             return json.load(f)
     except Exception:
         return default
-
-
-def _cfg():
-    """Alba's cfgstore module (locked, merge-on-write access to config.json)."""
-    return apppaths.load_module("alba_cfgstore", "backend", "cfgstore.py")
-
-
-def _json_save(path, obj):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(obj, f, ensure_ascii=False, indent=2)
-    os.replace(tmp, path)
 
 
 # ---------- Secret store (the OS keeps the credentials, never a file the agent can read) ----------
@@ -323,9 +313,9 @@ def oauth_finish(code: str, state: str):
         who = (json.loads(r.read().decode("utf-8")).get("email") or "")
     secret_put(app, acc, tok["refresh_token"])
     with LOCK:
-        conns = _json_load(CONN, {})
+        conns = REPO.get("connections", {})
         conns[acc] = {"app": app, "mode": "oauth", "url": "google", "email": who}
-        _json_save(CONN, conns)
+        REPO.put("connections", conns)
     refresh(acc)
     return who, p.get("tok", ""), app
 
@@ -727,15 +717,10 @@ def pipeline_job_id(exe: str = "") -> str:
 def run_brief(steps=None) -> tuple[int, dict]:
     """Ask the pipeline (the app's only scheduled job) to run again now. With no steps this is the daily run again: the Slackbot recap, the brief and the export (the sign-in check and LinkedIn keep their own schedule)."""
     def log(msg):
-        try:
-            with open(os.path.join(DATA, "logs", "backend.log"), "a", encoding="utf-8") as f:
-                f.write(time.strftime("%F %T") + " run-brief: " + msg + "\n")
-        except Exception:
-            pass
+        REPO.log("run-brief: " + msg)
     exe = shutil.which("kirocrew") or os.path.expanduser("~/.local/bin/kirocrew")
     try:
-        with open(os.path.join(DATA, "run-request.json"), "w", encoding="utf-8") as f:
-            json.dump({"force": [x for x in (steps or ["slackbot", "brief", "knowledge"]) if x in ("health", "linkedin", "slackbot", "brief", "knowledge")], "ts": time.time()}, f)
+        REPO.put("run_request", {"force": [x for x in (steps or ["slackbot", "brief", "knowledge"]) if x in ("health", "linkedin", "slackbot", "brief", "knowledge")], "ts": time.time()})
         job = pipeline_job_id(exe)
         if not job:
             log("job not found")
@@ -752,15 +737,12 @@ def run_brief(steps=None) -> tuple[int, dict]:
 
 def run_status() -> dict:
     """True while the pipeline has a step running or a manual run waiting (state kept by crons/pipeline.py)."""
-    try:
-        with open(os.path.join(DATA, "pipeline.json"), encoding="utf-8") as f:
-            st = json.load(f)
-    except Exception:
+    st = REPO.get("pipeline", {})
+    if not isinstance(st, dict):
         st = {}
-    pending = os.path.exists(os.path.join(DATA, "run-request.json"))
+    pending = REPO.exists("run_request")
     try:
-        with open(os.path.join(DATA, "config.json"), encoding="utf-8") as f:
-            gen = str((json.load(f).get("brief") or {}).get("generatedAt") or "")
+        gen = str((REPO.config({}).get("brief") or {}).get("generatedAt") or "")
     except Exception:
         gen = ""
     for sid, s in (st.get("steps") or {}).items():
@@ -848,9 +830,9 @@ def ms_poll(tok: str, acc: str) -> tuple[int, dict]:
         who = "Outlook"
     secret_put("outlook", acc, d["refresh_token"])
     with LOCK:
-        conns = _json_load(CONN, {})
+        conns = REPO.get("connections", {})
         conns[acc] = {"app": "outlook", "mode": "ms", "url": "microsoft", "client": m["client"], "tenant": m["tenant"], "who": who}
-        _json_save(CONN, conns)
+        REPO.put("connections", conns)
     v["ms"].pop(acc, None)
     r = refresh(acc)
     r["who"] = who
@@ -866,10 +848,10 @@ def setup_info(tok: str):
         app, a = _alba_account(i)
         if app and a:
             kind = {"gmail": "google", "calendar": "google", "drive": "google", "googlechat": "google", "youtrack": "youtrack", "jira": "jira", "confluence": "confluence", "slack": "slack", "notion": "token", "linear": "token", "trello": "token", "github": "token", "outlook": "microsoft"}.get(app, "browser")
-            conns = _json_load(CONN, {})
+            conns = REPO.get("connections", {})
             accts.append({"id": i, "app": app, "kind": kind, "label": a.get("label", ""), "space": a.get("space", ""),
                           "connected": i in conns, "hasSecret": bool(secret_get(app, i)) if kind != "browser" else False,
-                          "slackbot": (_json_load(os.path.join(DATA, "slackbot.json"), {}).get(i) or {}).get("url", "") if app == "slack" else ""})
+                          "slackbot": (REPO.get("slackbot", {}).get(i) or {}).get("url", "") if app == "slack" else ""})
     spaces = sorted({a["space"] for a in accts if a["kind"] == "google" and a["space"]})
     return {"lang": v["lang"], "store": store_kind(), "storeFallback": store_kind() == "file", "googleClientBySpace": {sp: bool(google_client(sp)) for sp in spaces},
             "redirect": f"http://127.0.0.1:{PORT}/oauth/callback", "accounts": accts}
@@ -890,9 +872,9 @@ def setup_save(tok: str, acc: str, value: str, url: str = "", values: dict | Non
             return 400, {"error": "Serve l'indirizzo segreto che inizia con https://"}
         secret_put(app, acc, val)
         with LOCK:
-            conns = _json_load(CONN, {})
+            conns = REPO.get("connections", {})
             conns[acc] = {"app": app, "mode": "secret", "url": "secret"}
-            _json_save(CONN, conns)
+            REPO.put("connections", conns)
         return 200, refresh(acc)
     if app == "youtrack":
         try:
@@ -909,9 +891,9 @@ def setup_save(tok: str, acc: str, value: str, url: str = "", values: dict | Non
             return 400, {"error": "YouTrack non raggiungibile"}
         secret_put("youtrack", acc, token)
         with LOCK:
-            conns = _json_load(CONN, {})
+            conns = REPO.get("connections", {})
             conns[acc] = {"app": "youtrack", "url": base}
-            _json_save(CONN, conns)
+            REPO.put("connections", conns)
         r = refresh(acc)
         r["login"] = me.get("login")
         return 200, r
@@ -932,9 +914,9 @@ def setup_save(tok: str, acc: str, value: str, url: str = "", values: dict | Non
             return 400, {"error": "Jira non raggiungibile"}
         secret_put("jira", acc, secret)
         with LOCK:
-            conns = _json_load(CONN, {})
+            conns = REPO.get("connections", {})
             conns[acc] = {"app": "jira", "url": base}
-            _json_save(CONN, conns)
+            REPO.put("connections", conns)
         r = refresh(acc)
         r["login"] = me.get("displayName")
         return 200, r
@@ -955,9 +937,9 @@ def setup_save(tok: str, acc: str, value: str, url: str = "", values: dict | Non
             return 400, {"error": "Confluence non raggiungibile"}
         secret_put("confluence", acc, secret)
         with LOCK:
-            conns = _json_load(CONN, {})
+            conns = REPO.get("connections", {})
             conns[acc] = {"app": "confluence", "url": base}
-            _json_save(CONN, conns)
+            REPO.put("connections", conns)
         r = refresh(acc)
         r["login"] = me.get("displayName")
         return 200, r
@@ -981,9 +963,9 @@ def setup_save(tok: str, acc: str, value: str, url: str = "", values: dict | Non
             return 400, {"error": f"{name} non raggiungibile"}
         secret_put(app, acc, secret)
         with LOCK:
-            conns = _json_load(CONN, {})
+            conns = REPO.get("connections", {})
             conns[acc] = {"app": app, "mode": "token", "url": app, "who": who}
-            _json_save(CONN, conns)
+            REPO.put("connections", conns)
         r = refresh(acc)
         r["who"] = who
         if app == "github" and C.github_wide(secret):
@@ -995,9 +977,9 @@ def setup_save(tok: str, acc: str, value: str, url: str = "", values: dict | Non
         if not re.fullmatch(r"https://(app\.slack\.com/client/[A-Z0-9]+/[A-Z0-9]+|[A-Za-z0-9-]+\.slack\.com/[^\s]+)", u):
             return 400, {"error": "Serve l'indirizzo della chat con Slackbot (app.slack.com/client/…)"}
         with LOCK:
-            sb = _json_load(os.path.join(DATA, "slackbot.json"), {})
+            sb = REPO.get("slackbot", {})
             sb[acc] = {"url": u, "savedAt": time.strftime("%Y-%m-%dT%H:%M:%S")}
-            _json_save(os.path.join(DATA, "slackbot.json"), sb)
+            REPO.put("slackbot", sb)
         return 200, {"ok": True}
     if app == "slack":
         tok = (value or "").strip()
@@ -1011,9 +993,9 @@ def setup_save(tok: str, acc: str, value: str, url: str = "", values: dict | Non
             return 400, {"error": "Slack non raggiungibile"}
         secret_put("slack", acc, tok)
         with LOCK:
-            conns = _json_load(CONN, {})
+            conns = REPO.get("connections", {})
             conns[acc] = {"app": "slack", "mode": "token", "url": "slack", "team": me.get("team")}
-            _json_save(CONN, conns)
+            REPO.put("connections", conns)
         r = refresh(acc)
         r["team"] = me.get("team")
         return 200, r
@@ -1058,7 +1040,7 @@ def slack_snapshot(acc: str) -> list[dict]:
 
 
 def _slack_accounts(who: str = "") -> list[tuple[str, dict]]:
-    conns = _json_load(CONN, {})
+    conns = REPO.get("connections", {})
     res = []
     for acc, c in conns.items():
         if c.get("app") != "slack":
@@ -1070,28 +1052,18 @@ def _slack_accounts(who: str = "") -> list[tuple[str, dict]]:
 
 
 # ---------- Read-only queries for the agent (through the MCP server in mcp/server.py) ----------
-MCP_TOKEN_FILE = os.path.join(DATA, ".mcp-token")
-
-
 def _mcp_token() -> str:
-    try:
-        with open(MCP_TOKEN_FILE, encoding="utf-8") as f:
-            t = f.read().strip()
-            if len(t) >= 32:
-                return t
-    except OSError:
-        pass
+    t = (REPO.text_get("mcp_token") or "").strip()
+    if len(t) >= 32:
+        return t
     t = _secrets.token_urlsafe(32)
-    os.makedirs(DATA, exist_ok=True)
-    fd = os.open(MCP_TOKEN_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w") as f:
-        f.write(t)
+    REPO.text_put("mcp_token", t, private=True)
     return t
 
 
 def _g_accounts(app: str, who: str = "") -> list[tuple[str, dict]]:
     """Connected (OAuth) accounts of one app, optionally filtered by email/label or profile name."""
-    conns = _json_load(CONN, {})
+    conns = REPO.get("connections", {})
     out = []
     for acc, c in conns.items():
         if c.get("app") != app or c.get("mode") != "oauth":
@@ -1130,7 +1102,7 @@ _redact = safety.redact
 
 
 def _folder_roots(who: str = "") -> list[dict]:
-    cfg = _json_load(os.path.join(DATA, "config.json"), {})
+    cfg = REPO.config({})
     out = []
     for app in FOLDER_APPS:
         for a in ((cfg.get("accounts") or {}).get(app) or []):
@@ -1317,7 +1289,7 @@ def _web_fetch_feed(url: str, lim: int) -> list[dict]:
 
 
 def _web_tool(args: dict, who: str) -> dict:
-    cfg = _json_load(os.path.join(DATA, "config.json"), {})
+    cfg = REPO.config({})
     watches = [a for a in ((cfg.get("accounts") or {}).get("web") or []) if a.get("enabled")
                and (not who or who.lower() in (str(a.get("label")) + " " + str(a.get("space"))).lower())]
     if not watches:
@@ -1405,7 +1377,7 @@ def mcp_call(tool: str, args: dict) -> dict:
     who = str(args.get("account") or "")
     lim = max(1, min(int(args.get("max") or 10), 25))
     if tool == "accounts":
-        conns = _json_load(CONN, {})
+        conns = REPO.get("connections", {})
         out = []
         for acc, c in conns.items():
             _, a = _alba_account(acc)
@@ -1510,14 +1482,13 @@ def mcp_call(tool: str, args: dict) -> dict:
         return _web_tool(args, who)
     if tool == "check_brief_format":
         mod = apppaths.load_module("alba_check_format", "skills", "alba", "scripts", "check_format.py")
-        store = _cfg()
-        store.ensure_out(DATA)
-        committed = store.commit_output(DATA)   # the agent writes brief-out.json: merged here into the current config.json
+        REPO.out_dir()
+        committed = REPO.brief_commit()   # the agent writes brief-out.json: merged here into the current config.json
         moved: list = []
         def _fix(c):
             moved.extend(_fix_github_spaces(c) or [])
-        store.update(os.path.join(DATA, "config.json"), _fix)
-        cfg = _json_load(os.path.join(DATA, "config.json"), {})
+        REPO.config_update(_fix)
+        cfg = REPO.config({})
         brief = cfg.get("brief") or {}
         lang = cfg.get("lang") or "en"
         violations = mod.lint(brief, lang, cfg.get("tasks") or [])
@@ -1538,7 +1509,7 @@ def mcp_call(tool: str, args: dict) -> dict:
                         found["n"] += 1
                         if aid:
                             c.setdefault("health", {})[aid] = {"status": "ok", "checkedAt": now}
-        _cfg().update(os.path.join(DATA, "config.json"), _mark)
+        REPO.config_update(_mark)
         return {"saved": bool(found["n"])} if found["n"] else {"error": "no account matches that label and profile"}
     if tool == "reminder_add":
         text = str(args.get("text") or "").strip()
@@ -1547,13 +1518,12 @@ def mcp_call(tool: str, args: dict) -> dict:
         due = str(args.get("due") or "").strip()
         if due and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", due):
             return {"error": "due must be YYYY-MM-DD, or left out for the next day's brief"}
-        r = _cfg().add_reminder(DATA, text, due)
+        r = REPO.reminder_add(text, due)
         return {"saved": True, "id": r["id"], "due": r.get("due") or "next brief"}
     return {"error": "unknown tool"}
 
 
 # ---------- OS notification when a new brief is ready (works without Crew's window) ----------
-NOTIFIED = os.path.join(DATA, ".notified")
 _NT = {
     "it": ("Il brief è pronto", "novità", "da fare", "promemoria"),
     "en": ("Your brief is ready", "updates", "to do", "reminders"),
@@ -1591,14 +1561,13 @@ def _toast_bin(build: bool = True) -> str | None:
             tag = hashlib.sha1(f.read()).hexdigest()[:10]
     except OSError:
         return None
-    folder = os.path.join(DATA, ".toast")
+    folder = REPO.cache_dir()
     out = os.path.join(folder, "alba-toast-" + tag)
     if os.path.exists(out):
         return out
     if not build or not shutil.which("swiftc"):
         return None
     try:
-        os.makedirs(folder, exist_ok=True)
         for old in os.listdir(folder):   # a new source replaces the previous build
             try:
                 os.remove(os.path.join(folder, old))
@@ -1626,8 +1595,7 @@ def _hero_image(generated_at: str) -> str:
         m = re.match(r"(https://upload\.wikimedia\.org/wikipedia/commons)/(?:thumb/)?(./../[^/]+)(?:/\d+px-[^/]+)?$", url)
         if m:
             url = f"{m.group(1)}/thumb/{m.group(2)}/960px-{m.group(2).split('/')[-1]}"
-        folder = os.path.join(DATA, ".toast")
-        os.makedirs(folder, exist_ok=True)
+        folder = REPO.cache_dir()
         out = os.path.join(folder, "art-" + hashlib.sha1(url.encode()).hexdigest()[:12])
         if os.path.exists(out) and os.path.getsize(out) > 1000:
             return out
@@ -1660,28 +1628,24 @@ def notify_brief(kicker: str, when: str, headline: str, counts: str, fallback_bo
 
 def _brief_watch():
     threading.Thread(target=_toast_bin, daemon=True).start()   # build the card ahead of the first brief
-    last = None
-    try:
-        with open(NOTIFIED, encoding="utf-8") as f:
-            last = f.read().strip()
-    except OSError:
-        pass
+    last = REPO.text_get("notified")
+    last = last.strip() if last is not None else None
     while True:
         time.sleep(20)
         try:
-            cfg = _json_load(os.path.join(DATA, "config.json"), {})
+            cfg = REPO.config({})
             b = cfg.get("brief") or {}
             gen = str(b.get("generatedAt") or "")
             if not gen or str(b.get("caption", "")).upper().startswith("ESEMPIO"):
                 continue
             if last is None:  # primo avvio: si registra senza avvisare per un brief vecchio
                 last = gen
-                open(NOTIFIED, "w", encoding="utf-8").write(gen)
+                REPO.text_put("notified", gen)
                 continue
             if gen == last:
                 continue
             last = gen
-            open(NOTIFIED, "w", encoding="utf-8").write(gen)
+            REPO.text_put("notified", gen)
             if cfg.get("notifyOs") is False:
                 continue
             t = _NT.get(cfg.get("lang") or "en", _NT["en"])
@@ -1702,7 +1666,7 @@ def _slug(s: str) -> str:
 
 
 def _alba_account(acc_id: str):
-    cfg = _json_load(os.path.join(DATA, "config.json"), {})
+    cfg = REPO.config({})
     for app, lst in (cfg.get("accounts") or {}).items():
         for a in lst:
             if a.get("id") == acc_id:
@@ -1775,18 +1739,18 @@ def _fetch_error(e: Exception) -> str:
 def _merge_conn(acc_id: str, fn) -> None:
     """Change one account's entry in connections.json under the shared lock, on the file as it is now."""
     with LOCK:
-        conns = _json_load(CONN, {})
+        conns = REPO.get("connections", {})
         c = conns.get(acc_id)
         if c is None:   # disconnected while it was being read: nothing to record
             return
         fn(c)
-        _json_save(CONN, conns)
+        REPO.put("connections", conns)
 
 
 def refresh(acc_id: str) -> dict:
     """Read one account and write its snapshot. The network part runs without the shared lock; the lock is taken only to merge the result."""
     with _acc_lock(acc_id):
-        c = _json_load(CONN, {}).get(acc_id)
+        c = REPO.get("connections", {}).get(acc_id)
         if not c:
             return {"ok": False, "error": "non collegato"}
         app, a = _alba_account(acc_id)
@@ -1804,7 +1768,7 @@ def refresh(acc_id: str) -> dict:
             _merge_conn(acc_id, lambda x: x.update(lastError=err))
             return {"ok": False, "error": err}
         space = a.get("space") or "default"
-        path = os.path.join(DATA, "sources", _slug(space), f"{c['app']}-{_slug(a.get('label', acc_id))}.json")
+        path = REPO.snapshot_key(_slug(space), f"{c['app']}-{_slug(a.get('label', acc_id))}.json")
         snap = safety.deep({
             "source": c["app"], "account": a.get("label"), "space": space, "readOnly": True,
             "fetchedAt": time.strftime("%Y-%m-%dT%H:%M:%S"), ("items" if c["app"] in ("gmail", "calendar", "drive", "slack", "notion", "linear", "trello", "github", "outlook", "googlechat") else "issues"): issues,
@@ -1816,9 +1780,9 @@ def refresh(acc_id: str) -> dict:
             x["count"] = len(issues)
 
         with LOCK:
-            if acc_id not in _json_load(CONN, {}):   # disconnected meanwhile: leave no snapshot behind
+            if acc_id not in REPO.get("connections", {}):   # disconnected meanwhile: leave no snapshot behind
                 return {"ok": False, "error": "non collegato"}
-            _json_save(path, snap)
+            REPO.snapshot_put(path, snap)
         _merge_conn(acc_id, ok)
         return {"ok": True, "count": len(issues)}
 
@@ -1830,7 +1794,7 @@ REFRESH_ACCOUNT_LIMIT = 90  # seconds one account may take inside refresh_all be
 def refresh_all(accounts: list[str] | None = None, workers: int = REFRESH_WORKERS, limit: float = REFRESH_ACCOUNT_LIMIT) -> dict:
     """Refresh several accounts in parallel, a bounded number at a time. One that is still running after its time limit
     is left to finish on its own and reported as "slow"; it never holds back the others or the caller."""
-    ids = list(_json_load(CONN, {}).keys()) if accounts is None else list(accounts)
+    ids = list(REPO.get("connections", {}).keys()) if accounts is None else list(accounts)
     out: dict[str, dict] = {}
     if not ids:
         return out
@@ -1863,7 +1827,7 @@ def refresh_all(accounts: list[str] | None = None, workers: int = REFRESH_WORKER
 
 
 def secrets_present() -> dict:
-    cfg = _json_load(os.path.join(DATA, "config.json"), {})
+    cfg = REPO.config({})
     out = {}
     for app, lst in (cfg.get("accounts") or {}).items():
         if app in SECRET_APPS:
@@ -1876,8 +1840,8 @@ def secrets_present() -> dict:
 
 
 def status() -> dict:
-    conns = _json_load(CONN, {})
-    cfg = _json_load(os.path.join(DATA, "config.json"), {})
+    conns = REPO.get("connections", {})
+    cfg = REPO.config({})
     spaces = sorted({a.get("space", "") for app in ("gmail", "calendar", "drive", "googlechat") for a in (cfg.get("accounts") or {}).get(app, []) if a.get("space")})
     return {"store": store_kind(), "storeFallback": store_kind() == "file", "secrets": secrets_present(), "googleClientBySpace": {sp: bool(google_client(sp)) for sp in spaces},
             "accounts": {k: {"app": v["app"], "url": v["url"], "mode": v.get("mode"), "lastSync": v.get("lastSync"), "count": v.get("count"), "team": v.get("team"), "error": v.get("lastError")} for k, v in conns.items()}
@@ -1887,11 +1851,11 @@ def status() -> dict:
 def _slackbot_links(conns: dict) -> dict:
     """Slack accounts read through Slackbot have no token connection: show them from the saved address and the last recap."""
     out = {}
-    for acc, sb in _json_load(os.path.join(DATA, "slackbot.json"), {}).items():
+    for acc, sb in REPO.get("slackbot", {}).items():
         if acc in conns:
             continue
-        snaps = glob.glob(os.path.join(DATA, "sources", "*", f"slackbot-{acc}.json"))
-        d = _json_load(snaps[0], {}) if snaps else {}
+        snaps = REPO.snapshots(f"slackbot-{acc}.json")
+        d = REPO.snapshot_get(snaps[0], {}) if snaps else {}
         items = d.get("items") or []
         bad = any(i.get("kind") == "unavailable" for i in items)
         out[acc] = {"app": "slack", "url": "slackbot", "lastSync": d.get("fetchedAt") or sb.get("savedAt"), "count": len(items),
@@ -1901,28 +1865,20 @@ def _slackbot_links(conns: dict) -> dict:
 
 def write_index() -> None:
     """List every source snapshot, so the agent reads files from a list instead of running shell commands."""
-    files = sorted(glob.glob(os.path.join(DATA, "sources", "*", "*.json")))
-    tmp = os.path.join(DATA, "sources", "_index.json.tmp")
-    os.makedirs(os.path.join(DATA, "sources"), exist_ok=True)
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump({"generatedAt": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "files": files}, f, ensure_ascii=False, indent=1)
-    os.replace(tmp, os.path.join(DATA, "sources", "_index.json"))
+    REPO.snapshot_index()
 
 
 def _refresh_watch():
     """The pipeline asks for fresh data (data/refresh-request.json) before it starts the brief."""
-    rq = os.path.join(DATA, "refresh-request.json")
-    dn = os.path.join(DATA, "refresh-done.json")
     while True:
         time.sleep(3)
         try:
-            if os.path.exists(rq):
-                req = _json_load(rq, {})
-                os.remove(rq)
+            if REPO.exists("refresh_request"):
+                req = REPO.get("refresh_request", {}) or {}
+                REPO.delete("refresh_request")
                 refresh_all()
                 write_index()
-                with open(dn, "w", encoding="utf-8") as f:
-                    json.dump({"ts": time.time(), "for": req.get("ts")}, f)
+                REPO.put("refresh_done", {"ts": time.time(), "for": req.get("ts")})
         except Exception:
             pass
 
@@ -1954,7 +1910,7 @@ TASK_KEEP_DAYS = 180
 
 
 def task_state_load():
-    return _json_load(TASK_STATE, {})
+    return REPO.get("task_state", {})
 
 
 # ---------- the hen's chat: the name of the conversation the page reopens ----------
@@ -1966,7 +1922,7 @@ _CHAT_NAME = re.compile(r"alba(?:-[a-z0-9]{1,20})?")
 
 
 def chat_slot_load():
-    d = _json_load(CHAT_SLOT, {})
+    d = REPO.get("chat_slot", {})
     name = d.get("name") if isinstance(d, dict) else None
     return {"name": name if isinstance(name, str) and _CHAT_NAME.fullmatch(name) else None}
 
@@ -1976,7 +1932,7 @@ def chat_slot_set(d):
     if not _CHAT_NAME.fullmatch(name):
         raise ValueError("invalid chat name")
     with LOCK:
-        _json_save(CHAT_SLOT, {"name": name, "savedAt": time.strftime("%Y-%m-%dT%H:%M:%S")})
+        REPO.put("chat_slot", {"name": name, "savedAt": time.strftime("%Y-%m-%dT%H:%M:%S")})
     return {"name": name}
 
 
@@ -1985,7 +1941,7 @@ FEEDBACK = os.path.join(DATA, "feedback.json")
 
 
 def feedback_load():
-    d = _json_load(FEEDBACK, {})
+    d = REPO.get("feedback", {})
     return {"votes": d.get("votes") if isinstance(d.get("votes"), list) else []}
 
 
@@ -2005,7 +1961,7 @@ def feedback_set(d):
                           "title": str(d.get("title") or "")[:300], "tag": str(d.get("tag") or "")[:60],
                           "source": str(d.get("source") or "")[:40], "space": str(d.get("space") or "")[:80]})
         fb["votes"] = votes[-300:]
-        _json_save(FEEDBACK, fb)
+        REPO.put("feedback", fb)
     return fb
 
 
@@ -2031,11 +1987,7 @@ def task_state_set(d):
             }
         cutoff = time.strftime("%Y-%m-%d", time.localtime(time.time() - TASK_KEEP_DAYS * 86400))
         st = {k: v for k, v in st.items() if str(v.get("doneAt", "")) >= cutoff}
-        os.makedirs(DATA, exist_ok=True)
-        tmp = TASK_STATE + ".tmp"
-        with open(tmp, "w") as f:
-            json.dump(st, f, ensure_ascii=False, indent=1)
-        os.replace(tmp, TASK_STATE)
+        REPO.put("task_state", st)
     return st
 
 
@@ -2193,7 +2145,7 @@ class H(BaseHTTPRequestHandler):
                 return self._out(400, {"error": str(e)})
         if route.endswith("/config-patch"):
             try:
-                _cfg().page_patch(DATA, data.get("ops"))
+                REPO.config_patch(data.get("ops"))
                 return self._out(200, {"ok": True})
             except ValueError as e:
                 return self._out(400, {"error": str(e)})
@@ -2277,9 +2229,9 @@ class H(BaseHTTPRequestHandler):
                 return self._out(400, {"error": "Serve l'indirizzo segreto che inizia con https://"})
             secret_put(app, acc, val)
             with LOCK:
-                conns = _json_load(CONN, {})
+                conns = REPO.get("connections", {})
                 conns[acc] = {"app": app, "mode": "secret", "url": "secret"}
-                _json_save(CONN, conns)
+                REPO.put("connections", conns)
             return self._out(200, refresh(acc))
         if route.endswith("/secret-check"):
             app, a = _alba_account(acc)
@@ -2288,9 +2240,9 @@ class H(BaseHTTPRequestHandler):
             if not secret_get(app, acc):
                 return self._out(200, {"ok": False, "error": "credenziale non trovata"})
             with LOCK:
-                conns = _json_load(CONN, {})
+                conns = REPO.get("connections", {})
                 conns[acc] = {"app": app, "mode": "secret", "url": "secret"}
-                _json_save(CONN, conns)
+                REPO.put("connections", conns)
             return self._out(200, refresh(acc))
         if route.endswith("/connect"):
             app = data.get("app")
@@ -2316,18 +2268,18 @@ class H(BaseHTTPRequestHandler):
                 return self._out(400, {"error": "YouTrack non raggiungibile"})
             secret_put(app, acc, token)
             with LOCK:
-                conns = _json_load(CONN, {})
+                conns = REPO.get("connections", {})
                 conns[acc] = {"app": app, "url": base}
-                _json_save(CONN, conns)
+                REPO.put("connections", conns)
             r = refresh(acc)
             return self._out(200, {"ok": True, "login": me.get("login"), "name": me.get("name"), "sync": r})
         if route.endswith("/refresh"):
             return self._out(200, refresh(acc))
         if route.endswith("/disconnect"):
             with LOCK:
-                conns = _json_load(CONN, {})
+                conns = REPO.get("connections", {})
                 c = conns.pop(acc, None)
-                _json_save(CONN, conns)
+                REPO.put("connections", conns)
             _access_forget(acc)
             if c:
                 secret_del(c["app"], acc)

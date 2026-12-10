@@ -341,6 +341,20 @@
         "chatSessionId": "claude-code_5546300d-a25d-410b-b75f-43db0ff63075",
         "timestamp": 1796940116980
       }
+    ],
+    "1.11 Live check 10: record the behavior of the file lock, the secret store and the notification code on Windows and Linux.": [
+      {
+        "executionId": "655aa622-2243-4a76-9854-3aa09fd8b1c3",
+        "chatSessionId": "claude-code_5546300d-a25d-410b-b75f-43db0ff63075",
+        "timestamp": 1796940954082
+      }
+    ],
+    "4.2 Put data access behind one repository interface with the current files behind it. No behavior change.": [
+      {
+        "executionId": "68cbe25b-478e-42fc-b07b-6e13b6428890",
+        "chatSessionId": "claude-code_5546300d-a25d-410b-b75f-43db0ff63075",
+        "timestamp": 1796941324318
+      }
     ]
   }
 }

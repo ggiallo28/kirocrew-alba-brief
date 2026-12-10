@@ -31,10 +31,9 @@ def _apppaths(up: int):
 
 PATHS = _apppaths(2)
 CFG = PATHS.data_file("config.json")
+# The data folder is read through the repository (backend/store.py), the folder of CFG read on each call.
+REPO = PATHS.load_module("alba_store", "backend", "store.py").FileRepository(lambda: os.path.dirname(CFG))
 
-
-def _store():
-    return PATHS.load_module("alba_cfgstore", "backend", "cfgstore.py")
 LOCATION_MAX_AGE_DAYS = 14  # the machine rarely moves: no need to look this up on every run
 IP_LOOKUP_URL = "http://ip-api.com/json/"   # free tier: HTTP only, hence the opt-in flag `ipLookup`
 NOMINATIM_UA = "Alba-KiroCrew-app/1.0"      # generic client name, no personal contact (Nominatim wants an identifying UA, not a library default)
@@ -159,10 +158,8 @@ def _check(ctx, app: str, label: str) -> tuple[str, str]:
 
 def run(ctx):
     dry = (getattr(ctx, "message", "") or "").strip() == "dry"
-    try:
-        with open(CFG, encoding="utf-8") as f:
-            cfg = json.load(f)
-    except Exception:
+    cfg = REPO.config(None)
+    if not isinstance(cfg, dict):
         raise Done("config Alba non leggibile")
     results = {}
     for app, lst in (cfg.get("accounts") or {}).items():
@@ -196,7 +193,6 @@ def run(ctx):
             raise Done("nessun account da verificare")
         raise Done("dry: " + json.dumps(results))
     # modifica solo `health` e, raramente, `location`, sopra la versione corrente del file, sotto lock
-    store = _store()
     changed = {"n": 0}
 
     def apply(cur):
@@ -208,7 +204,7 @@ def run(ctx):
             cur["location"] = new_loc
         changed["n"] = 1
 
-    store.update(CFG, apply)
+    REPO.config_update(apply)
     if not changed["n"]:
         raise Done("nessun account da verificare")
     raise Done("verificati: " + ", ".join(f"{k}={v['status']}" for k, v in results.items()))

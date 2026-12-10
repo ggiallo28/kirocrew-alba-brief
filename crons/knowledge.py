@@ -8,7 +8,6 @@ Nothing from the example brief is exported.
 from __future__ import annotations
 
 import datetime as _dt
-import json
 import os
 import re
 import time
@@ -28,16 +27,15 @@ def _apppaths(up: int):
     return mod
 
 
-BASE = _apppaths(2).data_dir()
+_P = _apppaths(2)
+BASE = _P.data_dir()
 OUT = os.path.join(BASE, "knowledge")
+# The data folder is read through the repository (backend/store.py), BASE read on each call.
+REPO = _P.load_module("alba_store", "backend", "store.py").FileRepository(lambda: BASE)
 
 
 def _w(name: str, text: str) -> None:
-    os.makedirs(OUT, exist_ok=True)
-    tmp = os.path.join(OUT, name + ".tmp")
-    with open(tmp, "w", encoding="utf-8") as f:
-        f.write(text.rstrip() + "\n")
-    os.replace(tmp, os.path.join(OUT, name))
+    REPO.knowledge_put(name, text.rstrip() + "\n")
 
 
 def _src(x: dict) -> str:
@@ -46,10 +44,8 @@ def _src(x: dict) -> str:
 
 
 def run(ctx):
-    try:
-        with open(os.path.join(BASE, "config.json"), encoding="utf-8") as f:
-            cfg = json.load(f)
-    except Exception:
+    cfg = REPO.config(None)
+    if not isinstance(cfg, dict):
         raise Done("config Alba non leggibile")
     today = time.strftime("%Y-%m-%d")
     written = []
@@ -83,8 +79,7 @@ def run(ctx):
         written.append("tasks.md")
     # decisioni dell'utente sui task (scritte dal backend): cosa chiude e cosa scarta
     try:
-        with open(os.path.join(BASE, "task-state.json"), encoding="utf-8") as f:
-            st = list((json.load(f) or {}).values())
+        st = list((REPO.get("task_state", {}) or {}).values())
     except Exception:
         st = []
     st = [x for x in st if x.get("doneAt", "") >= (_dt.date.today() - _dt.timedelta(days=30)).isoformat()]
@@ -103,8 +98,7 @@ def run(ctx):
         written.append("reminders.md")
     # archivio dei brief precedenti già in history.json, se c'è
     try:
-        with open(os.path.join(BASE, "history.json"), encoding="utf-8") as f:
-            hist = (json.load(f) or {}).get("briefs") or []
+        hist = (REPO.get("history", {}) or {}).get("briefs") or []
     except Exception:
         hist = []
     for h in hist:
@@ -113,7 +107,7 @@ def run(ctx):
         if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", d) or str(bb.get("caption", "")).upper().startswith("ESEMPIO"):
             continue
         name = f"brief-{d}.md"
-        if os.path.exists(os.path.join(OUT, name)):
+        if REPO.knowledge_age(name) is not None:
             continue
         L = [f"---\ntitle: Alba brief {d}\ndate: {d}\ntype: daily-brief\n---\n", f"# Alba brief — {d}", "", f"**{bb.get('headline', '')}**", ""]
         for u in bb.get("updates") or []:

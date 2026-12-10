@@ -572,6 +572,19 @@ Run on a real Kiro Crew, with the owner present, after telling the owner what wi
 
 **Live check 8 (task 1.9).** See "Run identity" above for the mechanism chosen.
 
+#### Results of session F (2026-12-10, GitHub Actions run 48659646396, Python 3.12)
+
+**Live check 10 (task 1.11).** Run on GitHub-hosted runners rather than owner machines (the owner has no Windows or Linux host). On each host `python -m pytest tests -q` passed, then `tests/platform_probe.py` ran the backend's own code: four processes making 300 locked updates of one `config.json`, a second lock holder that must time out, a test secret stored, read back and deleted through `secret_put`, `secret_get` and `secret_del`, and one `notify_os` call.
+
+| Host | File lock | Secret store | Notification |
+|---|---|---|---|
+| Ubuntu (Linux 7.0, Azure runner, no desktop) | pass: 300 of 300, second holder times out | pass, file fallback `~/.alba-secrets` (no Secret Service running) | no notifier installed: `notify_os` does nothing and raises nothing |
+| Ubuntu with gnome-keyring under `dbus-run-session` | pass | pass, `secret-service` (`secret-tool`) | `notify-send` found but exits 1: no `org.freedesktop.Notifications` service on a runner with no desktop. The failure is silent for the caller |
+| macOS (Darwin 25.6, arm64) | pass | pass, Keychain | pass, `osascript` exit 0 |
+| Windows Server 2025 | pass (`msvcrt`) | pass, Credential Manager | `powershell` toast exits 0; nobody watched the screen |
+
+Not covered: a Linux desktop with a notification daemon (a toast actually shown), a keyring that is locked and prompts for unlock, and a person seeing the Windows toast. Before calling Linux or Windows supported (task 1.12), one run on a real desktop of each closes these.
+
 ### Disposition of the known limitations
 
 Every item of Requirement 8 "Known limitations" has one outcome (brief section 13). Items 48 to 51 were added by this spec and are not in the brief. Groups: A = fix now in release 1.52.2, each with a test. B = declare in the README, do not promise. C = absorbed by the redesign, so that `server.py` is not refactored twice. D = decided. Item 12 was not covered by the brief.

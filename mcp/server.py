@@ -23,6 +23,8 @@ def _apppaths():
 
 PATHS = _apppaths()
 DATA = PATHS.data_dir()
+# The data folder is read through the repository (backend/store.py), DATA read on each call.
+REPO = PATHS.load_module("alba_store", "backend", "store.py").FileRepository(lambda: DATA)
 PORT = int(os.environ.get("ALBA_BACKEND_PORT", "9187"))   # the same as app.json "backend.port"
 
 ACC = {"type": "string", "description": "Optional: part of the account email or of the profile name (e.g. 'acme', 'personal') to limit the query."}
@@ -69,11 +71,10 @@ TOOLS = [
 
 
 def call_backend(tool, args):
-    try:
-        with open(os.path.join(DATA, ".mcp-token"), encoding="utf-8") as f:
-            tok = f.read().strip()
-    except OSError:
+    tok = REPO.text_get("mcp_token")
+    if tok is None:
         return {"error": "Alba is not running (token not found). Open Alba in Kiro Crew."}
+    tok = tok.strip()
     name = "accounts" if tool == "alba_accounts" else tool
     req = urllib.request.Request(f"http://127.0.0.1:{PORT}/mcp/call", data=json.dumps({"tool": name, "args": args or {}}).encode(), method="POST",
                                  headers={"Content-Type": "application/json", "X-Alba-Mcp": tok})

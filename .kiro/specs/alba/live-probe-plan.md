@@ -118,7 +118,7 @@ The order goes from checks that only read configuration to checks that start age
 | C | | |
 | D | | |
 | E | | |
-| F | | |
+| F | 2026-12-10 | Run in GitHub Actions (no owner Windows or Linux host), so no approvals and nothing on the owner's machines. |
 
 ## Results
 
@@ -128,3 +128,4 @@ The order goes from checks that only read configuration to checks that start age
 | 1.6 | 2026-12-10 | 0.14.1 | n/a | Every Google grant read-only and equal to `SCOPES`; Slack user token read-only (no `chat:write`). Not covered: one revoked Gmail grant, Drive (none connected) | design.md, Verification on a live Crew |
 | 1.9 | 2026-12-10 | 0.14.1 | n/a | `mcp_gateway.enabled = false`: tool server unpooled, one process per session. Pooled servers get a gateway-authored `_meta.kirocrew.caller` block. Chosen: bind calls to Crew's caller identity, no token in the prompt. `KIROCREW_SESSION_KEY` reaching the server to confirm in session B | design.md, Run identity |
 | 1.8 (observation only) | 2026-12-10 | 0.14.1 | n/a | Update of the real install kept every data file except `sources/_index.json`, rewritten by the backend at start | this file |
+| 1.11 | 2026-12-10 | n/a (no Crew needed) | n/a | GitHub Actions run 48659646396, Python 3.12. Lock passes on Ubuntu, macOS and Windows Server 2025. Secret store passes on each: file fallback (Ubuntu), secret-service (Ubuntu with gnome-keyring), Keychain, Credential Manager. Notifications: macOS pass; Windows toast exit 0, not seen; Linux runners have no notification daemon, so `notify-send` fails or is absent, silently. Open: a real Linux desktop and a seen Windows toast | design.md, Results of session F |
